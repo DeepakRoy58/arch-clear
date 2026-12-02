@@ -10,22 +10,22 @@ import (
 type Tier int
 
 const (
-	// Safe tier: items that regenerate themselves (caches, temp files).
-	Safe Tier = iota
-	// Review tier: harmless but not self-rebuilding (old sessions, stale installers).
-	Review
-	// Risk tier: packages and anything hard to reverse.
-	Risk
+	// TierSafe tier: items that regenerate themselves (caches, temp files).
+	TierSafe Tier = iota
+	// TierReview tier: harmless but not self-rebuilding (old sessions, stale installers).
+	TierReview
+	// TierRisk tier: packages and anything hard to reverse.
+	TierRisk
 )
 
 // String returns the tier name.
 func (t Tier) String() string {
 	switch t {
-	case Safe:
+	case TierSafe:
 		return "safe"
-	case Review:
+	case TierReview:
 		return "review"
-	case Risk:
+	case TierRisk:
 		return "risk"
 	}
 	return "unknown"
@@ -35,11 +35,11 @@ func (t Tier) String() string {
 func TierFromString(s string) (Tier, error) {
 	switch s {
 	case "safe":
-		return Safe, nil
+		return TierSafe, nil
 	case "review":
-		return Review, nil
+		return TierReview, nil
 	case "risk":
-		return Risk, nil
+		return TierRisk, nil
 	default:
 		return 0, fmt.Errorf("unknown tier %s", s)
 	}
@@ -83,9 +83,9 @@ func (p *Plan) Total() int64 {
 // GroupByTier groups items by their tier.
 func GroupByTier(items []Item) map[Tier][]Item {
 	groups := map[Tier][]Item{
-		Safe:      {},
-		Review:    {},
-		Risk:      {},
+		TierSafe:      {},
+		TierReview:    {},
+		TierRisk:      {},
 	}
 	for _, item := range items {
 		groups[item.Tier] = append(groups[item.Tier], item)
@@ -95,7 +95,7 @@ func GroupByTier(items []Item) map[Tier][]Item {
 
 // SortedGroups returns groups in priority order: Safe, Review, Risk.
 func SortedGroups(groups map[Tier][]Item) [][]Item {
-	order := []Tier{Safe, Review, Risk}
+	order := []Tier{TierSafe, TierReview, TierRisk}
 	result := make([][]Item, 0, len(order))
 	for _, tier := range order {
 		result = append(result, groups[tier])
@@ -109,10 +109,10 @@ func PlanFromItems(items []Item) *Plan {
 	groups := GroupByTier(items)
 	plan := &Plan{
 		Items:      items,
-		SafeSize:   safeSizeFromGroups(groups, Safe),
-		ReviewSize: safeSizeFromGroups(groups, Review),
-		RiskSize:   safeSizeFromGroups(groups, Risk),
-		TotalSize:  safeSizeFromGroups(groups, Safe) + safeSizeFromGroups(groups, Review) + safeSizeFromGroups(groups, Risk),
+		SafeSize:   safeSizeFromGroups(groups, TierSafe),
+		ReviewSize: safeSizeFromGroups(groups, TierReview),
+		RiskSize:   safeSizeFromGroups(groups, TierRisk),
+		TotalSize:  safeSizeFromGroups(groups, TierSafe) + safeSizeFromGroups(groups, TierReview) + safeSizeFromGroups(groups, TierRisk),
 	}
 	hash := computeHash(plan)
 	plan.Hash = hash
@@ -135,7 +135,6 @@ func computeHash(p *Plan) string {
 		key.WriteString(item.Path)
 		key.WriteString(":")
 		key.WriteString(fmt.Sprintf("%d", item.Size))
-		key.WriteString(":")
 		key.WriteString(string(item.Tier))
 		key.WriteString("|")
 	}
