@@ -18,6 +18,11 @@ func Main() {
 
 	args := flag.Args()
 
+	if len(args) == 0 {
+		fmt.Fprintf(os.Stderr, "Usage: arch-clear [scan|clean|uninstall|packages|strata|pulse|doctor] [flags]\n")
+		os.Exit(1)
+	}
+
 	switch args[0] {
 	case "scan":
 		runScan(dryRun)

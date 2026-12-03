@@ -135,7 +135,7 @@ func computeHash(p *Plan) string {
 		key.WriteString(item.Path)
 		key.WriteString(":")
 		key.WriteString(fmt.Sprintf("%d", item.Size))
-		key.WriteString(string(item.Tier))
+		key.WriteString(item.Tier.String())
 		key.WriteString("|")
 	}
 
