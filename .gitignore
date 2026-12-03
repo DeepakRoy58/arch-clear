@@ -2,8 +2,9 @@ AGENTS.md
 CLAUDE.md
 .agent/
 MORNING.md
-.cursor/
-skill.md
 *.appimage
 *.sig
 *.tar.gz
+arch-clear-test
+arch-clear
+arch-clear.dir/
