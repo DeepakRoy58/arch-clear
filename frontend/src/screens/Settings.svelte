@@ -1,32 +1,29 @@
-<div class="settings-screen">
-  <card>
-    <header>settings</header>
-    <list>
-      <row>
-        <label>trash review items</label>
-        <switch checked={true} />
-      </row>
-      <row>
-        <label>ai session threshold</label>
-        <input type=number value=90 min=1 max=365 />
-      </row>
-      <row>
-        <label>project roots</label>
-        <button class=add>add root</button>
-        <list class=roots></list>
-      </row>
-      <row>
-        <label>reduce motion</label>
-        <switch checked={false} id=reduce-motion />
-      </row>
-      <row>
-        <label>install desktop entry</label>
-        <button class=quiet>install</button>
-      </row>
-      <row>
-        <label>about</label>
-        <text>arch-clear v{VERSION}</text>
-      </row>
-    </list>
-  </card>
-</div>
+<script>
+  let trashReviewItems = true
+  let reduceMotion = false
+  let sessionThreshold = 90
+</script>
+
+<section class="settings-screen">
+  <h1>settings</h1>
+  <div class="settings-list">
+    <label class="setting-row">
+      <span>trash review items</span>
+      <input type="checkbox" bind:checked={trashReviewItems} />
+    </label>
+    <label class="setting-row">
+      <span>AI session threshold (days)</span>
+      <input type="number" bind:value={sessionThreshold} min="1" max="365" />
+    </label>
+    <div class="setting-row">
+      <span>project roots</span>
+      <button type="button">add root</button>
+    </div>
+    <label class="setting-row">
+      <span>reduce motion</span>
+      <input type="checkbox" bind:checked={reduceMotion} />
+    </label>
+    <div class="setting-row"><span>install desktop entry</span><button type="button">install</button></div>
+    <div class="setting-row"><span>about</span><span>arch-clear v0.1.0</span></div>
+  </div>
+</section>

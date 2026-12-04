@@ -2,7 +2,8 @@
 Type=Application
 Name=arch-clear
 Comment=a light and fast cleaner and uninstaller for arch linux
-Exec=arch-clear %i
+Exec=arch-clear
 Icon=arch-clear
-Categories=System;Utility;Settings
+StartupWMClass=arch-clear
+Categories=System;
 Keywords=cleaner;uninstaller;archlinux;disk;pacman

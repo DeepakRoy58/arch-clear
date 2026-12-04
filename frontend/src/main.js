@@ -1,36 +1,18 @@
-// Fixture API client for demo mode when wails runtime is not available
-const isWailsAvailable = typeof window !== 'undefined' && window.wails !== undefined
-
-// Mock data fixtures for browser mode
-const mockData = {
-  strataBands: [
-    { id: 1, name: 'Documents', size: '12.4 GB', progress: 0.67 },
-    { id: 2, name: 'Cache', size: '2.1 GB', progress: 0.33 },
-    { id: 3, name: 'Logs', size: '850 MB', progress: 0.10 }
-  ],
-  packages: [
-    { id: 1, name: 'firefox', version: '120.0', size: '1.2 GB', tier: 'safe' },
-    { id: 2, name: 'chrome', version: '121.0', size: '1.5 GB', tier: 'probable' }
-  ],
-  systemStats: {
-    cpu: { label: 'CPU', value: '45%', sparkline: [] },
-    memory: { label: 'RAM', value: '67%', sparkline: [] },
-    disk: { label: 'Disk', value: '32%', sparkline: [] }
-  }
-}
-
-// Initialize store with real or mock data
-let strataBands = isWailsAvailable ? window.wailsAPI.getStrataBands() : mockData.strataBands
-let packages = isWailsAvailable ? window.wailsAPI.getPackages() : mockData.packages
-let systemStats = isWailsAvailable ? window.wailsAPI.getSystemStats() : mockData.systemStats
-
+import './tokens.css'
 import App from './App.svelte'
 
-const app = new App({
-  target: document.body,
-  data: {
-    strataBands,
-    packages,
-    systemStats
-  }
-})
+try {
+  new App({ target: document.getElementById('app') || document.body })
+} catch (error) {
+  const card = document.createElement('main')
+  card.setAttribute('role', 'alert')
+  card.style.cssText = 'max-width:680px;margin:10vh auto;padding:32px;border:1px solid var(--tier-risk);border-radius:16px;background:var(--tint-history-settings-top);color:var(--ink-text);font:14px system-ui,sans-serif'
+  const heading = document.createElement('h1')
+  heading.textContent = 'arch-clear could not start'
+  const message = document.createElement('pre')
+  message.style.whiteSpace = 'pre-wrap'
+  message.textContent = error instanceof Error ? error.message : String(error)
+  card.append(heading, message)
+  document.body.replaceChildren(card)
+  console.error(error)
+}
