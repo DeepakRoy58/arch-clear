@@ -10,13 +10,18 @@
     "test": "vitest run",
     "design-lint": "node tools/design-lint.js"
   },
-  "dependencies": {
-    "svelte": "^4.2.8"
-  },
   "devDependencies": {
-    "vite": "^5.2.4",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/vite-plugin-svelte": "^3.1.2",
+    "playwright": "^1.9.4",
+    "svelte": "^4.2.20",
     "svelte-check": "^2.10.0",
-    "vitest": "^1.6.0",
-    "playwright": "^1.9.4"
-  }
+    "vite": "^5.2.4",
+    "vitest": "^1.6.0"
+  },
+  "description": "",
+  "main": "svelte.config.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
 }
