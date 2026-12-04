@@ -2,6 +2,7 @@ package appentry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -109,9 +110,15 @@ func logStage(stage string) error {
 	if err != nil {
 		return fmt.Errorf("open startup log: %w", err)
 	}
-	defer logFile.Close()
 	if _, err := fmt.Fprintln(logFile, stage); err != nil {
+		closeErr := logFile.Close()
+		if closeErr != nil {
+			return fmt.Errorf("write startup stage: %w", errors.Join(err, fmt.Errorf("close startup log: %w", closeErr)))
+		}
 		return fmt.Errorf("write startup stage: %w", err)
+	}
+	if err := logFile.Close(); err != nil {
+		return fmt.Errorf("close startup log: %w", err)
 	}
 	return nil
 }
