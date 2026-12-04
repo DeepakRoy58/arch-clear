@@ -1,4 +1,4 @@
-name: Release
+name: release
 
 on:
   push:
@@ -11,35 +11,35 @@ jobs:
     container:
       image: archlinux/archlinux:latest
       options: --privileged
-    
+
     steps:
       - uses: actions/checkout@v4
       
-      - name: Install dependencies
+      - name: install dependencies
         run: |
           pacman -Sy --needed --noconfirm \
             go nodejs npm python \
             webkit2gtk-4.1 gtk3 pkgconf base-devel chromium
       
-      - name: Build appimage
+      - name: build appimage
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           chmod +x packaging/build-appimage.sh
           bash packaging/build-appimage.sh
       
-      - name: Attach artifacts
+      - name: attach artifacts
         uses: actions/upload-artifact@v4
         with:
           name: arch-clear
           path: ./arch-clear.AppImage
       
-      - name: Generate sha256
+      - name: generate sha256
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           sha256sum arch-clear.AppImage > arch-clear.sha256
           echo "sha256: $(sha256sum arch-clear.AppImage | cut -d' ' -f1)"
       
-      - name: Create GitHub release
+      - name: create github release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
