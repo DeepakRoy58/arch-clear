@@ -7,8 +7,46 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
+
+// IsDemoMode checks whether ARCH_CLEAR_DEMO=1 is set.
+// When true, the executor, helper and every delete or pacman action are disabled.
+var IsDemoMode = strings.ToLower(os.Getenv("ARCH_CLEAR_DEMO")) == "1"
+
+// DemoPlanExecutor executes a Plan in demo mode - shows steps as skipped, removes nothing.
+type DemoPlanExecutor struct{}
+
+// NewDemoPlanExecutor creates a new DemoPlanExecutor.
+func NewDemoPlanExecutor() *DemoPlanExecutor {
+	return &DemoPlanExecutor{}
+}
+
+// ExecutePlan executes a Plan in demo mode.
+// All steps are shown as skipped with the plain text "demo mode, nothing is removed".
+// The executor, the helper and every delete or pacman action are disabled.
+func (d *DemoPlanExecutor) ExecutePlan(p *plan.Plan) error {
+	groups := plan.SortedGroups(plan.GroupByTier(p.Items))
+
+	// Process Safe tier items - show as skipped
+	for _, item := range groups[0] {
+		println("demo mode, nothing is removed - would delete:", item.Path)
+	}
+
+	// Process Review tier items - show as skipped
+	for _, item := range groups[1] {
+		println("demo mode, nothing is removed - would delete:", item.Path)
+	}
+
+	// Process Risk tier items - show as skipped
+	for _, item := range groups[2] {
+		println("demo mode, nothing is removed - would delete:", item.Path)
+	}
+
+	// Finalize: no operation log in demo mode
+	return nil
+}
 
 // Runner interface for executing commands.
 // In production, this uses a real command executor.
