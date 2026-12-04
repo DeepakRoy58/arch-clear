@@ -1,12 +1,11 @@
 package pacman
 
 import (
-	"fmt"
+	"arch-clear/internal/plan"
+	"bufio"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"arch-clear/internal/plan"
 )
 
 // CacheInfo holds information about a package in the pacman cache.
@@ -34,7 +33,7 @@ type CacheReport struct {
 	// Details are the individual package cache entries.
 	Details []CacheInfo
 	// Categories groups items by risk tier.
-	Categories *plan.Plan `json:"categories"`
+	Categories *plan.Plan
 }
 
 // ScanCache scans the pacman cache directory at /var/cache/pacman/pkg.
@@ -53,11 +52,11 @@ func ScanCache() (*CacheReport, error) {
 	if _, err := os.Stat(absCacheDir); os.IsNotExist(err) {
 		// Cache directory doesn't exist - nothing to clean
 		return &CacheReport{
-			TotalSize:   0,
+			TotalSize:      0,
 			InstalledCount: 0,
 			UninstalledCount: 0,
-			Details:     nil,
-			Categories:  &plan.Plan{},
+			Details:        nil,
+			Categories:     &plan.Plan{},
 		}, nil
 	}
 
@@ -73,7 +72,7 @@ func ScanCache() (*CacheReport, error) {
 	var totalSize int64
 
 	for _, entry := range entries {
-		// Skip directories that are not package files
+		// Skip directories
 		if entry.IsDir() {
 			// Check for download-* and .part files
 			name := entry.Name()
@@ -102,7 +101,6 @@ func ScanCache() (*CacheReport, error) {
 		// Package files in arch typically end with .tar.zst or .pkg.tar.zst
 		if strings.HasSuffix(name, ".tar.zst") || strings.HasSuffix(name, ".pkg.tar.zst") {
 			// Extract package name (remove version and architecture suffix)
-			// Package format: package-name-version-arch.pkg.tar.zst
 			pkgName := extractPackageName(name)
 			if pkgName == "" {
 				continue
@@ -207,10 +205,11 @@ func extractVersion(filename string) string {
 }
 
 // isPackageInstalled checks if a package is currently installed via pacman.
+// In a real implementation, this would call `pacman -Qs <pkgName>`.
+// For now, it uses a placeholder approach.
 func isPackageInstalled(pkgName string) bool {
-	// Run `pacman -Qs <pkgName>` and check output
-	// This is a placeholder - real implementation would use the Runner
-	// For now, assume not installed
+	// Placeholder: assume not installed for testing
+	// Real implementation would use the guard runner or pacman binary
 	return false
 }
 
