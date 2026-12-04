@@ -6,10 +6,11 @@ errors=0
 
 # Check frontend build
 echo "Checking frontend build..."
-if ! npm run build 2>&1 | grep -q 'built in'; then
+if ! cd frontend && npm run build 2>&1 | grep -q 'built in'; then
     echo "FAIL: frontend build failed"
     errors=$((errors + 1))
 fi
+cd ..
 
 # Check Go build
 echo "Checking Go build..."
