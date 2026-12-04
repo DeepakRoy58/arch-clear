@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // ProtectedSets contains the explicit allowlist of paths that are never to be deleted.
@@ -83,9 +82,9 @@ func GetAllowedRoot(category string) string {
 	case "system":
 		return "/"
 	case "userCache":
-		return filepath.HomeDir()
+		return os.Getenv("HOME")
 	case "browserCache":
-		return filepath.HomeDir()
+		return os.Getenv("HOME")
 	default:
 		return ""
 	}
@@ -130,23 +129,4 @@ func GetForkedPaths(path string) ([][]string, error) {
 	}
 
 	return results, nil
-}
-
-// FuzzTestPath guards tests for path edge cases.
-func FuzzTestPath(path string) bool {
-	// Test symlink to /
-	link, _ := filepath.EvalSymlinks(path)
-	if link == "/" {
-		return true
-	}
-	// Test trailing slash
-	cleaned := filepath.Clean(path)
-	if strings.HasSuffix(cleaned, string(filepath.Separator)) && !strings.HasSuffix(path, string(filepath.Separator)) {
-		return true
-	}
-	// Test unicode/space edge cases
-	if strings.ContainsAny(path, " \t\n\r\f\"'\\") {
-		return true
-	}
-	return false
 }

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=arch-clear
+Comment=a light and fast cleaner and uninstaller for arch linux
+Exec=arch-clear %i
+Icon=arch-clear
+Categories=System;Utility;Settings
+Keywords=cleaner;uninstaller;archlinux;disk;pacman

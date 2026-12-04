@@ -1,9 +1,5 @@
 package plan
 
-import (
-	"sort"
-)
-
 // Item represents a single item in a plan.
 // Each item has a path, size, tier, and reason/description.
 type Item struct {
@@ -40,9 +36,9 @@ func (p *Plan) Total() int64 {
 // GroupByTier groups items by their tier.
 func GroupByTier(items []Item) map[int][]Item {
 	groups := map[int][]Item{
-		0:      {}, // Safe
-		1:      {}, // Review
-		2:      {}, // Risk
+		0: {}, // Safe
+		1: {}, // Review
+		2: {}, // Risk
 	}
 	for _, item := range items {
 		groups[item.Tier] = append(groups[item.Tier], item)
@@ -63,7 +59,6 @@ func SortedGroups(groups map[int][]Item) [][]Item {
 // PlanFromItems creates a Plan from a slice of items.
 // It computes size totals and assigns tiers.
 func PlanFromItems(items []Item) *Plan {
-	groups := GroupByTier(items)
 	plan := &Plan{
 		Items:     items,
 		SafeSize:  0,
@@ -84,6 +79,5 @@ func PlanFromItems(items []Item) *Plan {
 		plan.TotalSize += item.Size
 	}
 
-	plan.Total = plan.SafeSize + plan.ReviewSize + plan.RiskSize
 	return plan
 }
