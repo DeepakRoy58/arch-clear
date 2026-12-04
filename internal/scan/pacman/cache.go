@@ -65,9 +65,7 @@ func scanCacheAt(root string) ([]plan.Item, error) {
 }
 
 func isPackageArchive(name string) bool {
-	if strings.HasSuffix(name, ".part") {
-		name = strings.TrimSuffix(name, ".part")
-	}
+	name = strings.TrimSuffix(name, ".part")
 	return strings.HasSuffix(name, ".pkg.tar.zst") ||
 		strings.HasSuffix(name, ".pkg.tar.xz") ||
 		strings.HasSuffix(name, ".pkg.tar.gz")
