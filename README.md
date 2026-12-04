@@ -1,5 +1,23 @@
 arch-clear: a light and fast cleaner and uninstaller for arch linux
 
+## try it
+
+
+
+Try the application in different modes:
+
+
+
+- **Browser preview with fake data**: `cd frontend && npm install && npm run dev` serves the UI on `127.0.0.1:5173` (vite). The frontend automatically uses a fixture API client with invented data when the wails runtime is not available, so the whole UI works in a normal browser without a backend. Detect this at startup by checking whether the wails runtime object exists.
+
+
+
+- **Native window in demo mode**: `timeout 180 scripts/demo.sh` runs arch-clear in demo mode with `ARCH_CLEAR_DEMO=1`. Scanning is real and read-only, no deletions occur, and a small "demo" chip shows next to the logo in the nav pill.
+
+
+
+- **Native window for real use**: `wails dev -tags webkit2_41` opens the real native window with live reload and the real Go backend. Install the Wails CLI first: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+
 why
 disks fill up fast. running `pacman -Sc`, `sudo pacman -Scc`, `rm -rf` by hand is slow and risky. arch-clear replaces all of it. tick what you want gone, press one button, see one plain confirmation listing exactly what will be removed, confirm, done. never touch a terminal.
 
