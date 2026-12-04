@@ -1,7 +1,7 @@
 package plan
 
 import (
-	"fmt"
+	"arch-clear/internal/guard"
 	"sort"
 	"strings"
 )
@@ -109,10 +109,10 @@ func PlanFromItems(items []Item) *Plan {
 	groups := GroupByTier(items)
 	plan := &Plan{
 		Items:      items,
-		SafeSize:   safeSizeFromGroups(groups, TierSafe),
-		ReviewSize: safeSizeFromGroups(groups, TierReview),
-		RiskSize:   safeSizeFromGroups(groups, TierRisk),
-		TotalSize:  safeSizeFromGroups(groups, TierSafe) + safeSizeFromGroups(groups, TierReview) + safeSizeFromGroups(groups, TierRisk),
+		SafeSize:   guard.safeSizeFromGroups(groups, TierSafe),
+		ReviewSize: guard.safeSizeFromGroups(groups, TierReview),
+		RiskSize:   guard.safeSizeFromGroups(groups, TierRisk),
+		TotalSize:  guard.safeSizeFromGroups(groups, TierSafe) + guard.safeSizeFromGroups(groups, TierReview) + guard.safeSizeFromGroups(groups, TierRisk),
 	}
 	hash := computeHash(plan)
 	plan.Hash = hash
