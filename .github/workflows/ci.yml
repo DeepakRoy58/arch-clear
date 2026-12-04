@@ -18,14 +18,6 @@ jobs:
             webkit2gtk-4.1 gtk3 pkgconf base-devel chromium \
             shellcheck ruff gitleaks golangci-lint govulncheck
 
-      - name: go checks
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          go vet -tags webkit2_41 ./...
-          golangci-lint run ./...
-          govulncheck ./...
-          go test -race ./...
-
       - name: node.js checks
         run: |
           cd "$GITHUB_WORKSPACE/frontend"
@@ -33,6 +25,14 @@ jobs:
           npm run check
           npm test
           npm run test:preview
+
+      - name: go checks
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          go vet -tags webkit2_41 ./...
+          golangci-lint run ./...
+          govulncheck ./...
+          go test -race ./...
 
       - name: design lint
         run: |
