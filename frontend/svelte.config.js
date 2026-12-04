@@ -1,8 +1,7 @@
-import adapter from '@sveltejs/adapter-static'
-/** @type {import('@sveltejs/kit').Config} */
+/** @type {import('svelte').Config} */
 const config = {
   kit: {
-    adapter: adapter(),
+    adapter: {},
     vite: {
       embedFonts: true,
       preserveFonts: true
