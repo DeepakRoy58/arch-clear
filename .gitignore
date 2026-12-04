@@ -7,7 +7,14 @@ master-prompt*
 uploads/
 screenshots/
 node_modules/
-frontend/dist/
+build/
+arch-clear-x86_64.AppImage
+arch-clear-x86_64.AppImage.sha256
+frontend/dist/*
+!frontend/dist/
+!frontend/dist/.gitkeep
+frontend/package.json.md5
+frontend/wailsjs/
 .agent/
 MORNING.md
 AGENTS.md

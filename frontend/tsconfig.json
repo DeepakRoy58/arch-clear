@@ -4,15 +4,16 @@
     "module": "ESNext",
     "lib": ["ES2020", "DOM", "WebWorker"],
     "strict": true,
+    "allowJs": true,
+    "checkJs": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
-    "declaration": true,
-    "outDir": "./dist",
+    "noEmit": true,
     "rootDir": "./src",
     "types": ["vitest/globals"]
   },
-  "include": ["src/**/*.{ts,tsx,js,svelte}"],
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
   "exclude": ["node_modules", "dist"]
 }

@@ -8,15 +8,15 @@ Try the application in different modes:
 
 
 
-- **Browser preview with fake data**: `cd frontend && npm install && npm run dev` serves the UI on `127.0.0.1:5173` (vite). The frontend automatically uses a fixture API client with invented data when the wails runtime is not available, so the whole UI works in a normal browser without a backend. Detect this at startup by checking whether the wails runtime object exists.
+- **Browser preview with fixture data**: `cd frontend && npm ci && npm run dev` serves the UI on `127.0.0.1:5173` (Vite). The frontend uses fixture data when the Wails runtime is not available.
 
 
 
-- **Native window in demo mode**: `timeout 180 scripts/demo.sh` runs arch-clear in demo mode with `ARCH_CLEAR_DEMO=1`. Scanning is real and read-only, no deletions occur, and a small "demo" chip shows next to the logo in the nav pill.
+- **Native window in demo mode**: `timeout 60 scripts/demo.sh` builds the frontend and app, then starts the Wails window with `ARCH_CLEAR_DEMO=1`. Scanning is real and read-only, no deletions occur, and a small "demo" chip shows next to the logo in the nav pill.
 
 
 
-- **Native window for real use**: `wails dev -tags webkit2_41` opens the real native window with live reload and the real Go backend. Install the Wails CLI first: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+- **Native window for real use**: install the Wails CLI with `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`, then run `wails dev -tags webkit2_41`.
 
 why
 disks fill up fast. running `pacman -Sc`, `sudo pacman -Scc`, `rm -rf` by hand is slow and risky. arch-clear replaces all of it. tick what you want gone, press one button, see one plain confirmation listing exactly what will be removed, confirm, done. never touch a terminal.
@@ -38,7 +38,7 @@ safety model in plain words
 -nothing is sent over the network
 
 build from source
-clone the repo. pacman -Sy go nodejs npm webkit2gtk-4.1 gtk3. cd arch-clear. wails build -tags webkit2_41. the binary opens a window. npm ci && npm run build builds the frontend.
+clone the repo and install Go, Node.js, npm, GTK 3, and WebKitGTK 4.1. Run `cd frontend && npm ci && npm run build`, then `wails build -tags webkit2_41`. The binary opens the native window with the embedded frontend.
 
 license
 mit

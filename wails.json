@@ -1,20 +1,11 @@
 {
-  "title": "arch-clear",
-  "description": "a light and fast cleaner and uninstaller for arch linux",
-  "productName": "arch-clear",
+  "name": "arch-clear",
+  "frontend:dir": "frontend",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "http://127.0.0.1:5173",
   "version": "0.1.0",
-  "output": "arch-clear",
-  "frontend": {
-    "url": "http://localhost:55559",
-    "restartURL": "http://localhost:55559",
-    "urlRoot": "/",
-    "index": "index.html",
-    "hardwareAccelerated": true
-  },
-  "wincap": {
-    "title": "",
-    "class": "",
-    "excludedClasses": "",
-    "active": true
-  }
+  "outputfilename": "arch-clear",
+  "build:dir": "build"
 }
