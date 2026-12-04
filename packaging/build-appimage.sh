@@ -7,6 +7,7 @@ set -euo pipefail
 
 APPNAME="arch-clear"
 BINARY="./arch-clear"
+BUILD_DIR="./${APPNAME}.dir"
 APPDIR="./${APPNAME}.dir"
 OUTFILE="./${APPNAME}.AppImage"
 
