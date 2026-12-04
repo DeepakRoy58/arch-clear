@@ -1,104 +1,234 @@
 package guard
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
-// ProtectedSets contains the explicit allowlist of paths that are never to be deleted.
-// These are critical system paths that must never be removed, even by user request.
+var (
+	ErrInvalidPath     = errors.New("invalid path")
+	ErrOutsideRoot     = errors.New("path is outside the allowed root")
+	ErrProtectedPath   = errors.New("path is protected")
+	ErrSymlink         = errors.New("symlinks are not allowed")
+	ErrMountBoundary   = errors.New("path crosses a mount boundary")
+	ErrUnsupportedFile = errors.New("path is not a regular file or directory")
+)
+
+// ProtectedSets contains paths that must never be removed.
 var ProtectedSets = map[string]bool{
-	"/":                     true,
-	"/usr":                  true,
-	"/etc":                  true,
-	"/boot":                 true,
-	"/var/lib/pacman":       true,
-	"~/.ssh":                true,
-	"~/.gnupg":              true,
-	"~/.config":             true, // only named cache subfolders inside app folders are deletable
-	"~/.local/share":        true,
-	"~/.var/app":            true,
-	"~/.game":               true,
-	"~/.wdm":                true,
+	"/":               true,
+	"/dev":            true,
+	"/usr":            true,
+	"/etc":            true,
+	"/boot":           true,
+	"/proc":           true,
+	"/root":           true,
+	"/run":            true,
+	"/sys":            true,
+	"/var/lib/pacman": true,
+	"~/.ssh":          true,
+	"~/.gnupg":        true,
+	"~/.config":       true,
+	"~/.local/share":  true,
+	"~/.var/app":      true,
+	"~/.game":         true,
+	"~/.wdm":          true,
 }
 
 // CriticalSet is the immutable set of package names that must never be removed.
-// These are the transitive dependencies of 'base' and form the foundation of the system.
 var CriticalSet = map[string]bool{
-	"base":             true,
-	"linux":            true,
-	"linux-headers":    true,
-	"pacman":           true,
-	"glibc":            true,
-	"systemd":          true,
-	"filesystem":       true,
-	"coreutils":        true,
-	"bash":             true,
-	"polkit":           true,
-	"linux-firmware":   true,
+	"base":           true,
+	"linux":          true,
+	"linux-headers":  true,
+	"pacman":         true,
+	"glibc":          true,
+	"systemd":        true,
+	"filesystem":     true,
+	"coreutils":      true,
+	"bash":           true,
+	"polkit":         true,
+	"linux-firmware": true,
 }
 
-// IsProtected checks if a given path is in the protected set.
-// Paths are resolved with filepath.EvalSymlinks and cleaned.
-// Rejects .. tricks, symlink escapes out of allowed root, mount points,
-// and anything outside an allowed root prefix.
+// IsProtected reports whether path is a protected path or a descendant of one.
 func IsProtected(path string) bool {
-	cleaned := filepath.Clean(path)
-	for prefix := range ProtectedSets {
-		if len(cleaned) >= len(prefix) && cleaned[:len(prefix)] == prefix {
-			return true
+	if path == "" || !filepath.IsAbs(path) {
+		return true
+	}
+
+	candidates := []string{filepath.Clean(path)}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		candidates = append(candidates, filepath.Clean(resolved))
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return true
+	}
+	for protected, enabled := range ProtectedSets {
+		if !enabled {
+			continue
+		}
+		if strings.HasPrefix(protected, "~/") {
+			if home == "" {
+				continue
+			}
+			protected = filepath.Join(home, filepath.FromSlash(protected[2:]))
+		}
+		protected = filepath.Clean(protected)
+
+		roots := []string{protected}
+		if resolved, err := filepath.EvalSymlinks(protected); err == nil {
+			roots = append(roots, filepath.Clean(resolved))
+		}
+		for _, candidate := range candidates {
+			for _, root := range roots {
+				if root == string(filepath.Separator) {
+					if candidate == root {
+						return true
+					}
+					continue
+				}
+				if isSameOrChild(candidate, root) {
+					return true
+				}
+			}
 		}
 	}
 	return false
 }
 
-// IsCritical checks if a package name is in the critical set that must never be removed.
+// IsCritical reports whether pkg is a package that must not be removed.
 func IsCritical(pkg string) bool {
 	return CriticalSet[pkg]
 }
 
-// IsReviewTier determines if a tier should go to trash (harmless but not self-rebuilding).
 func IsReviewTier(tier int) bool {
-	return tier == 1 // Review
+	return tier == 1
 }
 
-// IsSafeTier determines if a tier is safe to delete directly (no trash, regenerative).
 func IsSafeTier(tier int) bool {
-	return tier == 0 // Safe
+	return tier == 0
 }
 
-// IsRiskTier determines if a tier requires explicit acknowledgment before deletion.
 func IsRiskTier(tier int) bool {
-	return tier == 2 // Risk
+	return tier == 2
 }
 
-// GetAllowedRoot returns the allowed root for a given scan category.
-// Never returns "under home" - always explicit paths.
+// GetAllowedRoot returns a narrow root for a scan category.
 func GetAllowedRoot(category string) string {
 	switch category {
 	case "pacmanCache":
-		return "/var/cache/pacman"
-	case "system":
-		return "/"
-	case "userCache":
-		return os.Getenv("HOME")
-	case "browserCache":
-		return os.Getenv("HOME")
+		return "/var/cache/pacman/pkg"
 	default:
 		return ""
 	}
 }
 
-// IsPathInAllowedRoot checks if a path is within the allowed root for the category.
+// IsPathInAllowedRoot reports whether path is the root or a component-wise descendant.
 func IsPathInAllowedRoot(path, root string) bool {
-	cleaned := filepath.Clean(path)
-	cleanedRoot := filepath.Clean(root)
-	return strings.HasPrefix(cleaned, cleanedRoot+string(filepath.Separator)) || cleaned == cleanedRoot
+	if !filepath.IsAbs(path) || !filepath.IsAbs(root) {
+		return false
+	}
+	return isSameOrChild(filepath.Clean(path), filepath.Clean(root))
 }
 
-// GetForkedPaths detects paths held open by running processes.
-// Scans /proc/*/exe, /proc/*/cmdline, /proc/*/fd for processes holding the path.
+// ValidatePath confirms that path is a real, non-symlink file or directory below root.
+// The returned path is relative to root and can be passed to an os.Root operation.
+func ValidatePath(path, root string) (string, error) {
+	if path == "" || root == "" || !filepath.IsAbs(path) || !filepath.IsAbs(root) {
+		return "", ErrInvalidPath
+	}
+	cleanPath, cleanRoot := filepath.Clean(path), filepath.Clean(root)
+	if path != cleanPath || root != cleanRoot {
+		return "", fmt.Errorf("%w: path must be clean", ErrInvalidPath)
+	}
+	relative, err := filepath.Rel(cleanRoot, cleanPath)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidPath, err)
+	}
+	if relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", ErrOutsideRoot
+	}
+	if IsProtected(cleanRoot) || IsProtected(cleanPath) {
+		return "", ErrProtectedPath
+	}
+
+	resolvedRoot, err := filepath.EvalSymlinks(cleanRoot)
+	if err != nil {
+		return "", fmt.Errorf("%w: resolve root: %w", ErrInvalidPath, err)
+	}
+	if resolvedRoot != cleanRoot {
+		return "", ErrSymlink
+	}
+	rootInfo, err := os.Lstat(cleanRoot)
+	if err != nil {
+		return "", fmt.Errorf("%w: inspect root: %w", ErrInvalidPath, err)
+	}
+	if rootInfo.Mode()&os.ModeSymlink != 0 {
+		return "", ErrSymlink
+	}
+	if !rootInfo.IsDir() {
+		return "", fmt.Errorf("%w: root is not a directory", ErrInvalidPath)
+	}
+
+	rootMount, err := mountID(cleanRoot)
+	if err != nil {
+		return "", fmt.Errorf("%w: inspect root mount: %w", ErrInvalidPath, err)
+	}
+	current := cleanRoot
+	parts := strings.Split(relative, string(filepath.Separator))
+	for index, part := range parts {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return "", fmt.Errorf("%w: inspect target: %w", ErrInvalidPath, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", ErrSymlink
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return "", ErrUnsupportedFile
+		}
+		if index < len(parts)-1 && !info.IsDir() {
+			return "", fmt.Errorf("%w: parent is not a directory", ErrInvalidPath)
+		}
+		targetMount, err := mountID(current)
+		if err != nil {
+			return "", fmt.Errorf("%w: inspect target mount: %w", ErrInvalidPath, err)
+		}
+		if targetMount != rootMount {
+			return "", ErrMountBoundary
+		}
+	}
+	return relative, nil
+}
+
+func mountID(path string) (uint64, error) {
+	var stat unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_MNT_ID, &stat); err != nil {
+		return 0, err
+	}
+	if stat.Mask&unix.STATX_MNT_ID == 0 {
+		return 0, errors.New("filesystem did not report a mount id")
+	}
+	return stat.Mnt_id, nil
+}
+
+func isSameOrChild(path, root string) bool {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
+}
+
+// GetForkedPaths detects executable paths that resolve to the requested path.
 func GetForkedPaths(path string) ([][]string, error) {
 	var results [][]string
 
@@ -106,27 +236,20 @@ func GetForkedPaths(path string) ([][]string, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		// Check via /proc/pid/exe
-		exePath := filepath.Join("/proc", entry.Name(), "exe")
-		link, err := filepath.EvalSymlinks(exePath)
-		if err != nil {
+		pid := entry.Name()
+		exePath := filepath.Join("/proc", pid, "exe")
+		exe, err := filepath.EvalSymlinks(exePath)
+		if err != nil || exe != path {
 			continue
 		}
-		if strings.Contains(link, path) || link == path {
-			// Also check cmdline
-			cmdlinePath := filepath.Join("/proc", entry.Name(), "cmdline")
-			cmdlineBytes, err := os.ReadFile(cmdlinePath)
-			if err == nil {
-				cmdline := string(cmdlineBytes)
-				results = append(results, []string{entry.Name(), cmdline, path})
-			}
+		cmdline, err := os.ReadFile(filepath.Join("/proc", pid, "cmdline"))
+		if err == nil {
+			results = append(results, []string{pid, strings.ReplaceAll(string(cmdline), "\x00", " "), path})
 		}
 	}
-
 	return results, nil
 }
