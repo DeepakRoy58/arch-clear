@@ -14,21 +14,21 @@ cd ..
 
 # Check Go build
 echo "Checking Go build..."
-if ! go build -tags webkit2_41 ./... 2>&1 | grep -q 'BUILD SUCCESS'; then
+if ! go build -tags webkit2_41 ./... 2>/dev/null; then
     echo "FAIL: Go build failed"
     errors=$((errors + 1))
 fi
 
 # Check Go vet
 echo "Checking Go vet..."
-if ! go vet -tags webkit2_41 ./... 2>&1 | grep -q 'OK'; then
+if ! go vet -tags webkit2_41 ./... 2>/dev/null; then
     echo "FAIL: Go vet failed"
     errors=$((errors + 1))
 fi
 
 # Check Go test
 echo "Checking Go test..."
-if ! go test ./... 2>&1 | grep -q 'ok'; then
+if ! go test ./... 2>/dev/null; then
     echo "FAIL: Go test failed"
     errors=$((errors + 1))
 fi
