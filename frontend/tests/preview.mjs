@@ -76,7 +76,24 @@ try {
   assert.ok(footerButton.length > 0, 'footer action must have visible text')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
 
-  console.log(JSON.stringify({ tabs, cleanRowCount: rowCount, footerButton, consoleErrorCount, bodyTextLength }, null, 2))
+  const failingPage = await browser.newPage()
+  await failingPage.addInitScript(() => {
+    window.runtime = {}
+  })
+  await failingPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
+  await failingPage.waitForSelector('.startup-error')
+  const startupErrorCard = await failingPage.locator('.startup-error').innerText()
+  assert.match(startupErrorCard, /The Wails backend API is unavailable\./)
+
+  console.log(JSON.stringify({
+    tabs,
+    cleanRowCount: rowCount,
+    footerButton,
+    consoleErrorCount,
+    bodyTextLength,
+    startupErrorCard
+  }, null, 2))
+  await failingPage.close()
 } finally {
   await browser?.close()
   if (server.exitCode === null) {
