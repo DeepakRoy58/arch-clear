@@ -43,8 +43,20 @@ func (s *Service) Scan() ([]plan.Item, error) {
 		s.logStage("scan_started")
 	}
 	items := make([]plan.Item, 0)
-	items = append(items, pacman.ScanCache()...)
-	items = append(items, browser.ScanBrowserCaches()...)
-	items = append(items, developer.ScanDeveloperCaches()...)
+	pacmanItems, err := pacman.ScanCache()
+	if err != nil {
+		return nil, fmt.Errorf("scan package cache: %w", err)
+	}
+	items = append(items, pacmanItems...)
+	browserItems, err := browser.ScanBrowserCaches()
+	if err != nil {
+		return nil, fmt.Errorf("scan browser caches: %w", err)
+	}
+	items = append(items, browserItems...)
+	developerItems, err := developer.ScanDeveloperCaches()
+	if err != nil {
+		return nil, fmt.Errorf("scan developer caches: %w", err)
+	}
+	items = append(items, developerItems...)
 	return items, nil
 }

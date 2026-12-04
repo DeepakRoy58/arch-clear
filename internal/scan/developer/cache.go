@@ -1,59 +1,51 @@
 package developer
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+
 	"arch-clear/internal/plan"
+	"arch-clear/internal/scan"
 )
 
-// ScanDeveloperCaches scans developer tool caches and returns reclaimable items.
-// npm, pnpm, yarn, cargo, go, pip, uv, gradle. rustup toolchains as review tier.
-func ScanDeveloperCaches() []plan.Item {
-	var items []plan.Item
-
-	dirs := []struct {
-		dir    string
-		reason string
-	}{
-		{filepath.Join(os.Getenv("HOME"), ".npm", "_cacache"), "npm cache"},
-		{filepath.Join(os.Getenv("HOME"), ".npm-global"), "npm-global"},
-		{filepath.Join(os.Getenv("HOME"), ".local", "share", "pnpm"), "pnpm store"},
-		{filepath.Join(os.Getenv("HOME"), ".cache", "yarn"), "yarn cache"},
-		{filepath.Join(os.Getenv("HOME"), "go"), "go build cache"},
-		{filepath.Join(os.Getenv("HOME"), ".local", "share", "npm"), "npm global cache"},
-	}
-
-	for _, d := range dirs {
-		if entries, err := os.ReadDir(d.dir); err == nil {
-			for _, entry := range entries {
-				if !entry.IsDir() {
-					size := dirSize(filepath.Join(d.dir, entry.Name()))
-					items = append(items, plan.Item{
-						Path:    filepath.Join(d.dir, entry.Name()),
-						Size:    size,
-						Tier:    0, // Safe - caches regenerate
-						Reason:  d.reason,
-						Description:    entry.Name(),
-					})
-				}
-			}
-		}
-	}
-
-	return items
+type cacheRoot struct {
+	path   string
+	reason string
+	tier   int
 }
 
-// dirSize returns the total size of a directory.
-func dirSize(path string) int64 {
-	var s int64
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		return 0
+// ScanDeveloperCaches scans explicit tool cache roots and excludes workspaces and installed data.
+func ScanDeveloperCaches() ([]plan.Item, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return nil, errors.New("home directory is unavailable")
 	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			s += dirSize(filepath.Join(path, entry.Name()))
+	return scanDeveloperCaches(home)
+}
+
+func scanDeveloperCaches(home string) ([]plan.Item, error) {
+	roots := []cacheRoot{
+		{filepath.Join(home, ".npm", "_cacache"), "npm download cache", 0},
+		{filepath.Join(home, ".cache", "yarn"), "yarn cache", 0},
+		{filepath.Join(home, ".cache", "pip"), "pip cache", 0},
+		{filepath.Join(home, ".cache", "uv"), "uv cache", 0},
+		{filepath.Join(home, ".cache", "go-build"), "go build cache", 0},
+		{filepath.Join(home, ".cargo", "registry", "cache"), "cargo registry cache", 1},
+		{filepath.Join(home, ".gradle", "caches"), "gradle cache", 1},
+	}
+
+	var items []plan.Item
+	for _, root := range roots {
+		cacheItems, err := scan.ItemsAt(root.path, root.reason, root.tier)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
 		}
+		if err != nil {
+			return nil, fmt.Errorf("scan %s: %w", root.reason, err)
+		}
+		items = append(items, cacheItems...)
 	}
-	return s
+	return items, nil
 }
