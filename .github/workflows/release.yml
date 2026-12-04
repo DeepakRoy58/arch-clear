@@ -1,0 +1,33 @@
+name: release
+
+on:
+  tag:
+    patterns: [v*]
+
+jobs:
+  build-appimage:
+    runs-on: archlinux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install build deps
+        run: |
+          sudo pacman -Sy --needed --noconfirm \
+            go wayland libxkbcommon libx11 libxcursor libxfixes \
+            vulkan-headers mesa libglvnd pkgconf base-devel go
+
+      - name: build binary
+        run: go build -o arch-clear ./cmd/arch-clear/
+
+      - name: build appimage
+        run: |
+          chmod +x packaging/build-appimage.sh
+          packaging/build-appimage.sh
+
+      - name: attach appimage and sha256
+        uses: softprops/ Release-action@v2
+        with:
+          name: "Release ${{ github.tag_name }}"
+          files: |
+            arch-clear*.AppImage
+            arch-clear*.sha256

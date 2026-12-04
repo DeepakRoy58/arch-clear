@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  build:
+    runs-on: archlinux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install build deps
+        run: |
+          sudo pacman -Sy --needed --noconfirm \
+            go wayland libxkbcommon libx11 libxcursor libxfixes \
+            vulkan-headers mesa libglvnd pkgconf base-devel go
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: golangci-lint
+        uses: golangci-lint/actions@v6
+        with:
+          version: latest
+
+      - name: go test -race
+        run: go test -race ./...
+
+      - name: govulncheck
+        run: govulncheck ./...
+
+      - name: gitleaks
+        uses: gitleaks/actions@v2
+        with:
+          config-file: .gitleaks.toml
