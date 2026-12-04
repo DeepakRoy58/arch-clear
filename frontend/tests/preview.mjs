@@ -56,7 +56,15 @@ try {
   })
 
   await page.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
-  await page.waitForSelector('nav.nav-pill')
+  try {
+    await page.waitForSelector('nav.nav-pill')
+  } catch (error) {
+    console.error(JSON.stringify({
+      consoleErrors,
+      bodyText: await page.locator('body').innerText()
+    }))
+    throw error
+  }
 
   const tabs = await page.locator('.nav-tab').allTextContents()
   const rowCount = await page.locator('[data-clean-row]').count()
