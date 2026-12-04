@@ -4,50 +4,61 @@ on: [push, pull_request]
 
 jobs:
   build:
-    runs-on: archlinux
+    runs-on: ubuntu-latest
     container:
       image: archlinux/archlinux:latest
-      options: --privileged
 
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: install dependencies
         run: |
           pacman -Sy --needed --noconfirm \
             go nodejs npm python \
             webkit2gtk-4.1 gtk3 pkgconf base-devel chromium \
-            shellcheck ruff gitleaks
-      
+            shellcheck ruff gitleaks golangci-lint govulncheck
+
       - name: go checks
         run: |
           cd "$GITHUB_WORKSPACE"
           go vet -tags webkit2_41 ./...
           golangci-lint run ./...
           govulncheck ./...
-      
+          go test -race ./...
+
       - name: node.js checks
         run: |
           cd "$GITHUB_WORKSPACE/frontend"
           npm ci
-          npm run check  # svelte-check + tsc
-          npm test       # vitest suite
-      
+          npm run check
+          npm test
+          npm run test:preview
+
       - name: design lint
         run: |
           cd "$GITHUB_WORKSPACE"
-          scripts/design-lint.sh
-      
+          bash tools/design-lint.sh
+
       - name: ui gate
         run: |
           cd "$GITHUB_WORKSPACE"
           scripts/ui-gate.sh
-      
+
+      - name: shell lint
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          find . -type f \( -name '*.sh' -o -name 'AppRun' \) -not -path './.git/*' -not -path './frontend/node_modules/*' -print0 | xargs -0 -r shellcheck
+
+      - name: python lint
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          ruff check tools/
+
       - name: privacy check
         run: |
           cd "$GITHUB_WORKSPACE"
           scripts/privacy-check.sh
-      
+
       - name: smoke test
         run: |
           cd "$GITHUB_WORKSPACE"
