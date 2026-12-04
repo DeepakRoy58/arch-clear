@@ -24,7 +24,7 @@ func NewService(logStage func(string)) *Service {
 
 // DemoMode reports whether destructive operations are disabled for this process.
 func (s *Service) DemoMode() bool {
-	return run.IsDemoMode
+	return run.IsDemoMode()
 }
 
 // FrontendReady records that the mounted frontend reached its backend API.
