@@ -1,4 +1,4 @@
-name: CI
+name: ci
 
 on: [push, pull_request]
 
@@ -8,47 +8,47 @@ jobs:
     container:
       image: archlinux/archlinux:latest
       options: --privileged
-    
+
     steps:
       - uses: actions/checkout@v4
       
-      - name: Install dependencies
+      - name: install dependencies
         run: |
           pacman -Sy --needed --noconfirm \
             go nodejs npm python \
             webkit2gtk-4.1 gtk3 pkgconf base-devel chromium \
             shellcheck ruff gitleaks
       
-      - name: Go vet and vet
+      - name: go checks
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           go vet -tags webkit2_41 ./...
           golangci-lint run ./...
           govulncheck ./...
       
-      - name: Node.js check
+      - name: node.js checks
         run: |
-          cd arch-clear/frontend
+          cd "$GITHUB_WORKSPACE/frontend"
           npm ci
           npm run check  # svelte-check + tsc
           npm test       # vitest suite
       
-      - name: Design lint
+      - name: design lint
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           scripts/design-lint.sh
       
-      - name: UI gate
+      - name: ui gate
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           scripts/ui-gate.sh
       
-      - name: Privacy check
+      - name: privacy check
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           scripts/privacy-check.sh
       
-      - name: Smoke test
+      - name: smoke test
         run: |
-          cd arch-clear
+          cd "$GITHUB_WORKSPACE"
           scripts/smoke.sh
