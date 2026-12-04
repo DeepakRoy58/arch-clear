@@ -1,13 +1,13 @@
 <div class="analyze-screen">
-  <nav-pill />
+  <nav-pill></nav-pill>
   <main>
     <left-column>
-      <abstract-mark />
-      <stats>
-        <line>147 items, 438 gib</line>
-        <caption>current folder</caption>
-      </stats>
-      <folder-list />
+      <abstract-mark></abstract-mark>
+      <div class="stats">
+        <p>147 items, 438 gib</p>
+        <p>current folder</p>
+      </div>
+      <folder-list></folder-list>
     </left-column>
     <main-area>
       <breadcrumb>whole disk > folder</breadcrumb>

@@ -1,8 +1,9 @@
 import './tokens.css'
+import { mount } from 'svelte'
 import App from './App.svelte'
 
 try {
-  new App({ target: document.getElementById('app') || document.body })
+  mount(App, { target: document.getElementById('app') || document.body })
 } catch (error) {
   const card = document.createElement('main')
   card.setAttribute('role', 'alert')

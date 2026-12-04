@@ -7,7 +7,7 @@
   export let onConfirm = () => {}
 </script>
 
-<section class="confirm-dialog" role="dialog" aria-modal="true" aria-label={title}>
+<dialog open class="confirm-dialog" aria-modal="true" aria-label={title}>
   <header class="confirm-dialog-header">
     <h2 class="confirm-title">{title}</h2>
     <button class="confirm-close" type="button" aria-label="close" on:click={onCancel}>×</button>
@@ -22,4 +22,4 @@
     <button class="confirm-cancel" type="button" on:click={onCancel}>cancel</button>
     <button class="confirm-action" type="button" on:click={onConfirm}>{action}</button>
   </footer>
-</section>
+</dialog>

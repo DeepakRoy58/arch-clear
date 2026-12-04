@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
+  import { displaySize } from './displaySize'
 
   const fixtureItems = [
     { path: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
@@ -24,13 +25,6 @@
   ]
   $: totalRows = items.length
   $: reclaimableParts = displaySize(items.reduce((total, item) => total + item.size, 0)).split(' ')
-
-  function displaySize(bytes) {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-    const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-    return `${(bytes / 1024 ** unit).toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
-  }
 
   function handleStartupError(event) {
     startupError = event?.reason?.message || event?.message || String(event)
@@ -152,7 +146,7 @@
 
     {#if confirmOpen}
       <div class="dialog-backdrop">
-        <section class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <dialog open class="confirm-card" aria-modal="true" aria-labelledby="confirm-title">
           <p class="eyebrow">before anything changes</p>
           <h2 id="confirm-title">Nothing happens without your confirmation.</h2>
           <p>{confirmMessage}</p>
@@ -164,7 +158,7 @@
             </ul>
           {/if}
           <button class="dialog-close" on:click={() => (confirmOpen = false)}>close</button>
-        </section>
+        </dialog>
       </div>
     {/if}
   </div>
