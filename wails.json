@@ -1,0 +1,20 @@
+{
+  "title": "arch-clear",
+  "description": "a light and fast cleaner and uninstaller for arch linux",
+  "productName": "arch-clear",
+  "version": "0.1.0",
+  "output": "arch-clear",
+  "frontend": {
+    "url": "http://localhost:55559",
+    "restartURL": "http://localhost:55559",
+    "urlRoot": "/",
+    "index": "index.html",
+    "hardwareAccelerated": true
+  },
+  "wincap": {
+    "title": "",
+    "class": "",
+    "excludedClasses": "",
+    "active": true
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "arch-clear",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig tsconfig.json",
+    "test": "vitest run",
+    "design-lint": "node tools/design-lint.js"
+  },
+  "dependencies": {
+    "svelte": "^4.2.8"
+  },
+  "devDependencies": {
+    "vite": "^5.2.4",
+    "svelte-check": "^2.10.0",
+    "vitest": "^1.6.0",
+    "playwright": "^1.9.4"
+  }
+}
