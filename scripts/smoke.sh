@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Smoke test for arch-clear
 set -euo pipefail
 
-echo "Running smoke test..."
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 
-# Check Go build
-go build -tags webkit2_41 ./... >/dev/null 2>&1 && echo "  Go build: OK" || echo "  Go build: FAIL"
+binary="$(mktemp /tmp/arch-clear-smoke.XXXXXX)"
+trap 'rm -f -- "$binary"' EXIT
 
-# Check Go vet
-go vet -tags webkit2_41 ./... >/dev/null 2>&1 && echo "  Go vet: OK" || echo "  Go vet: FAIL"
+go build -tags webkit2_41 -o "$binary" ./cmd/arch-clear
+printf 'go build exit: 0\n'
+"$binary" --version
 
-# Check frontend build
-cd frontend && npm run build >/dev/null 2>&1 && echo "  Frontend build: OK" || echo "  Frontend build: FAIL"
-
-echo "Smoke test complete."
+set +e
+helper_output="$(ARCH_CLEAR_DEMO=1 "$binary" helper 2>&1)"
+helper_status=$?
+set -e
+printf '%s\n' "$helper_output"
+if [[ "$helper_status" -ne 1 || "$helper_output" != "helper is disabled in demo mode" ]]; then
+    printf 'demo helper check failed with exit %s\n' "$helper_status" >&2
+    exit 1
+fi
+printf 'demo helper exit: %s\n' "$helper_status"

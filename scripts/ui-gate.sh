@@ -1,40 +1,16 @@
 #!/usr/bin/env bash
-# UI gate check for arch-clear
 set -euo pipefail
 
-errors=0
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 
-# Check frontend build
-echo "Checking frontend build..."
-if ! cd frontend && npm run build 2>&1 | grep -q 'built in'; then
-    echo "FAIL: frontend build failed"
-    errors=$((errors + 1))
-fi
-cd ..
+cd frontend
+npm run build
+cd "$ROOT"
 
-# Check Go build
-echo "Checking Go build..."
-if ! go build -tags webkit2_41 ./... 2>/dev/null; then
-    echo "FAIL: Go build failed"
-    errors=$((errors + 1))
-fi
-
-# Check Go vet
-echo "Checking Go vet..."
-if ! go vet -tags webkit2_41 ./... 2>/dev/null; then
-    echo "FAIL: Go vet failed"
-    errors=$((errors + 1))
-fi
-
-# Check Go test
-echo "Checking Go test..."
-if ! go test ./... 2>/dev/null; then
-    echo "FAIL: Go test failed"
-    errors=$((errors + 1))
-fi
-
-echo "UI gate: $errors errors"
-if [ "$errors" -gt 0 ]; then
-    exit 1
-fi
-exit 0
+go build -tags webkit2_41 ./...
+printf 'go build exit: 0\n'
+go vet -tags webkit2_41 ./...
+printf 'go vet exit: 0\n'
+go test ./...
+printf 'go test exit: 0\n'
