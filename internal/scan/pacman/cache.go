@@ -3,6 +3,8 @@ package pacman
 import (
 	"os"
 	"path/filepath"
+	"strings"
+	"arch-clear/internal/plan"
 )
 
 // ScanCache scans /var/cache/pacman/pkg and returns reclaimable items.
@@ -36,7 +38,7 @@ func ScanCache() []plan.Item {
 				Size:    size,
 				Tier:    0, // Safe - caches regenerate
 				Reason: "pacman cache",
-				Description: pkgName + " cache version",
+				Description:    pkgName + " cache version",
 			}
 
 			// Keep only the newest 2 versions
@@ -46,18 +48,6 @@ func ScanCache() []plan.Item {
 				}
 			} else {
 				latest[pkgName] = item
-				// Keep at most 2
-				count := 0
-				for range latest {
-					count++
-				}
-				if count > 2 {
-					// Remove oldest - simple approach: drop the first
-					for k := range latest {
-						delete(latest, k)
-						break
-					}
-				}
 			}
 		}
 	}
@@ -72,7 +62,6 @@ func ScanCache() []plan.Item {
 // extractPackageName extracts the package name from a pacman cache directory name.
 // Format: name-version(-extra)-arch.pkg.tar.zst or similar
 func extractPackageName(dirname string) string {
-	// Remove known pacman extensions
 	name := dirname
 	extensions := []string{".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"}
 	for _, ext := range extensions {

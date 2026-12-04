@@ -3,6 +3,7 @@ package browser
 import (
 	"os"
 	"path/filepath"
+	"arch-clear/internal/plan"
 )
 
 // ScanBrowserCaches scans browser cache directories and returns reclaimable items.
@@ -29,7 +30,7 @@ func ScanBrowserCaches() []plan.Item {
 						Size:    size,
 						Tier:    0, // Safe - caches regenerate
 						Reason:  "browser cache directory",
-						Desc:    b.name + " cache directory: " + entry.Name(),
+						Description:    b.name + " cache directory: " + entry.Name(),
 					})
 				}
 			}

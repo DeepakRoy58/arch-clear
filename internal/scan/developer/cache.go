@@ -3,6 +3,7 @@ package developer
 import (
 	"os"
 	"path/filepath"
+	"arch-clear/internal/plan"
 )
 
 // ScanDeveloperCaches scans developer tool caches and returns reclaimable items.
@@ -32,15 +33,12 @@ func ScanDeveloperCaches() []plan.Item {
 						Size:    size,
 						Tier:    0, // Safe - caches regenerate
 						Reason:  d.reason,
-						Desc:    entry.Name(),
+						Description:    entry.Name(),
 					})
 				}
 			}
 		}
 	}
-
-	// rustup toolchains as review tier - never delete folders
-	// handled separately, listed in UI with review tier marker
 
 	return items
 }
