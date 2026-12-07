@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"arch-clear/internal/plan"
 )
 
 func TestScanWithoutHomeDoesNotLogScanStarted(t *testing.T) {
@@ -56,5 +58,32 @@ func TestAnalyzeHomeMeasuresTheConfiguredHomeAndLogsScanStart(t *testing.T) {
 	}
 	if len(stages) != 1 || stages[0] != "scan_started" {
 		t.Fatalf("logged stages = %v, want [scan_started]", stages)
+	}
+}
+
+func TestPreviewCleanupHashesOnlyFreshSelectedItems(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	item := plan.Item{Path: filepath.Join(t.TempDir(), "cache-entry"), Size: 19, Tier: 1, Reason: "review"}
+	service := NewService(nil)
+	service.scanItems = func() ([]plan.Item, error) {
+		return []plan.Item{item}, nil
+	}
+
+	preview, err := service.PreviewCleanup([]string{item.Path})
+	if err != nil {
+		t.Fatalf("PreviewCleanup() error = %v", err)
+	}
+	expectedHash, err := plan.PlanFromItems([]plan.Item{item}).Hash()
+	if err != nil {
+		t.Fatalf("hash expected plan: %v", err)
+	}
+	if preview.PlanHash != expectedHash || preview.TotalSize != item.Size || len(preview.Items) != 1 {
+		t.Fatalf("preview = %+v, want one item with hash %q", preview, expectedHash)
+	}
+	if _, err := service.PreviewCleanup([]string{item.Path, item.Path}); err == nil {
+		t.Fatal("PreviewCleanup() accepted duplicate selected paths")
+	}
+	if _, err := service.PreviewCleanup([]string{"/stale/item"}); err == nil {
+		t.Fatal("PreviewCleanup() accepted an item missing from the fresh scan")
 	}
 }

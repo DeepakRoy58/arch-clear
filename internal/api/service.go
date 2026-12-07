@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -15,7 +16,15 @@ import (
 
 // Service exposes read-only scan data and startup signals to the Wails frontend.
 type Service struct {
-	logStage func(string)
+	logStage  func(string)
+	scanItems func() ([]plan.Item, error)
+}
+
+// CleanupPreview is a fresh, validated selection awaiting explicit confirmation.
+type CleanupPreview struct {
+	Items     []plan.Item
+	PlanHash  string
+	TotalSize int64
 }
 
 // NewService creates the API service.
@@ -42,6 +51,9 @@ func (s *Service) Scan() ([]plan.Item, error) {
 	}
 	if s.logStage != nil {
 		s.logStage("scan_started")
+	}
+	if s.scanItems != nil {
+		return s.scanItems()
 	}
 	items := make([]plan.Item, 0)
 	pacmanItems, err := pacman.ScanCache()
@@ -79,4 +91,49 @@ func (s *Service) AnalyzeHome() (disk.Report, error) {
 		return disk.Report{}, fmt.Errorf("analyze home disk usage: %w", err)
 	}
 	return report, nil
+}
+
+// PreviewCleanup re-scans and hashes the exact selected items before confirmation.
+func (s *Service) PreviewCleanup(paths []string) (CleanupPreview, error) {
+	p, err := s.selectedPlan(paths)
+	if err != nil {
+		return CleanupPreview{}, err
+	}
+	hash, err := p.Hash()
+	if err != nil {
+		return CleanupPreview{}, fmt.Errorf("hash cleanup preview: %w", err)
+	}
+	return CleanupPreview{Items: p.Items, PlanHash: hash, TotalSize: p.TotalSize}, nil
+}
+
+func (s *Service) selectedPlan(paths []string) (*plan.Plan, error) {
+	if len(paths) == 0 {
+		return nil, errors.New("select at least one cleanup item")
+	}
+	selected := make(map[string]struct{}, len(paths))
+	for _, path := range paths {
+		if _, exists := selected[path]; exists {
+			return nil, errors.New("cleanup selection contains duplicate items")
+		}
+		selected[path] = struct{}{}
+	}
+	items, err := s.Scan()
+	if err != nil {
+		return nil, fmt.Errorf("refresh cleanup selection: %w", err)
+	}
+	planned := make([]plan.Item, 0, len(paths))
+	for _, item := range items {
+		if _, exists := selected[item.Path]; exists {
+			planned = append(planned, item)
+			delete(selected, item.Path)
+		}
+	}
+	if len(selected) != 0 {
+		return nil, errors.New("one or more selected cleanup items are no longer available")
+	}
+	p := plan.PlanFromItems(planned)
+	if err := p.Validate(); err != nil {
+		return nil, fmt.Errorf("validate cleanup selection: %w", err)
+	}
+	return p, nil
 }
