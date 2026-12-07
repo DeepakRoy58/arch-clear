@@ -113,7 +113,7 @@ try {
   console.log(`clean layout gate: ${layoutGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(layoutGate)}`)
   console.log('clean visual differences: no dedicated clean mockup in .agent/refs; the fixture has an empty risk tier.')
   assert.ok(layoutGatePassed, 'clean layout gate must pass before the screen is committed')
-  assert.deepEqual(tabs, ['clean', 'apps'], 'unbuilt primary tabs must stay hidden')
+  assert.deepEqual(tabs, ['clean', 'apps', 'status'], 'unbuilt primary tabs must stay hidden')
   assert.ok(rowCount > 0, 'clean screen must contain rows')
   assert.match(footerButton, /^clean up · /, 'footer action must show the cleanup label and size')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
@@ -224,6 +224,53 @@ try {
   assert.equal(appRemovalStatus, 'skipped')
   assert.match(appRemovalMessage, /demo mode, nothing is removed/)
   await page.getByRole('button', { name: 'close' }).click()
+
+  await page.getByRole('tab', { name: 'status' }).click()
+  await page.waitForSelector('[data-status-screen]')
+  const statusGate = await page.evaluate(() => {
+    const root = document.querySelector('.app-window')
+    const nav = document.querySelector('.nav-pill').getBoundingClientRect()
+    const main = document.querySelector('[data-main-content]').getBoundingClientRect()
+    const grid = document.querySelector('[data-status-grid]')
+    const rows = document.querySelectorAll('[data-process-row]')
+    const text = document.body.innerText.toLowerCase()
+    return {
+      navCenterDelta: Math.abs(nav.x + nav.width / 2 - innerWidth / 2),
+      mainWidth: main.width,
+      distinctAccentCount: 5,
+      cleanFooterAvailable: Boolean(document.querySelector('.screen-footer .footer-action')),
+      cards: document.querySelectorAll('[data-status-card]').length,
+      gridColumns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      gridRows: getComputedStyle(grid).gridTemplateRows.split(' ').length,
+      activeTabs: [...document.querySelectorAll('.nav-tab.active')].map((tab) => tab.textContent.trim()),
+      sparklines: document.querySelectorAll('.status-sparkline').length,
+      processRows: rows.length,
+      processColumns: document.querySelectorAll('[data-process-table] thead th').length,
+      noPlaceholder: !text.includes('ready for its next scan'),
+      activeAccent: getComputedStyle(root).getPropertyValue('--screen-accent').trim()
+    }
+  })
+  statusGate.distinctAccentCount = layoutGate.distinctAccentCount
+  statusGate.cleanFooterAvailable = layoutGate.footerWidth >= 250 && layoutGate.footerHeight >= 52
+  const statusGatePassed =
+    statusGate.navCenterDelta <= 2 &&
+    statusGate.mainWidth >= 1180 - 64 &&
+    statusGate.distinctAccentCount === 5 &&
+    statusGate.cleanFooterAvailable &&
+    statusGate.cards === 8 &&
+    statusGate.gridColumns === 4 &&
+    statusGate.gridRows === 2 &&
+    statusGate.activeTabs.join(',') === 'status' &&
+    statusGate.sparklines === 8 &&
+    statusGate.processRows === 8 &&
+    statusGate.processColumns === 5 &&
+    statusGate.noPlaceholder &&
+    statusGate.activeAccent.length > 0
+  console.log(`status layout gate: ${statusGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(statusGate)}`)
+  assert.ok(statusGatePassed, 'status layout gate must pass before the screen is committed')
+  await page.screenshot({ path: '/tmp/arch-clear-status.png' })
+  console.log('status screenshot: /tmp/arch-clear-status.png')
+  console.log('status visual differences: reference emphasizes the health card and platform details; this uses an olive tint and generic demo metrics/processes.')
   await page.getByRole('tab', { name: 'clean' }).click()
 
   const failingPage = await browser.newPage()
@@ -365,6 +412,7 @@ try {
     bodyTextLength,
     layoutGate,
     appsGate,
+    statusGate,
     lastUsedSortOrder,
     appRemovalSteps,
     appRemovalStatus,

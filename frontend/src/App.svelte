@@ -3,6 +3,7 @@
   import NavPill from './parts/NavPill.svelte'
   import CleanScreen from './screens/Clean.svelte'
   import AppsScreen from './screens/Apps.svelte'
+  import StatusScreen from './screens/Status.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
@@ -64,7 +65,7 @@
   let items = fixtureItems
   let service = null
   let demoMode = false
-  $: primaryTabs = demoMode ? ['clean', 'apps'] : ['clean']
+  $: primaryTabs = demoMode ? ['clean', 'apps', 'status'] : ['clean']
   let activeTab = 'clean'
   let selectedApps = []
   let startupError = ''
@@ -84,7 +85,7 @@
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: totalSize = items.reduce((total, item) => total + item.size, 0)
-  $: if (!demoMode && activeTab === 'apps') activeTab = 'clean'
+  $: if (!demoMode && ['apps', 'status'].includes(activeTab)) activeTab = 'clean'
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
@@ -255,6 +256,8 @@
         <CleanScreen {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} />
       {:else if activeTab === 'apps' && demoMode}
         <AppsScreen bind:selectedApps />
+      {:else if activeTab === 'status' && demoMode}
+        <StatusScreen />
       {:else if activeTab === 'history'}
         <History />
       {:else}
