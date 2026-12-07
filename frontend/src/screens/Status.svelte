@@ -1,27 +1,151 @@
 <script>
-  const metrics = [
-    { key: 'health', label: 'health', value: '98', unit: 'score', meta: 'stable', detail: 'all checks passed', trend: [48, 52, 50, 58, 55, 62, 60, 67, 64, 72, 70, 76] },
-    { key: 'cpu', label: 'cpu', value: '23', unit: '%', meta: '46°C', detail: 'load 4.1 · 8 cores', trend: [18, 30, 24, 55, 48, 43, 38, 42, 34, 30, 28, 23] },
-    { key: 'gpu', label: 'gpu', value: '4', unit: '%', meta: '41°C', detail: 'idle · 6 graphics cores', trend: [8, 8, 9, 8, 8, 8, 7, 7, 6, 5, 5, 4] },
-    { key: 'memory', label: 'memory', value: '64', unit: '%', meta: 'pressure 18%', detail: '10.2 GiB used · 5.8 GiB free', trend: [56, 58, 59, 57, 60, 61, 60, 63, 62, 64, 63, 64] },
-    { key: 'battery', label: 'battery', value: '86', unit: '%', meta: 'healthy', detail: 'plugged in · 52 cycles', trend: [90, 90, 89, 89, 88, 88, 87, 87, 86, 86, 86, 86] },
-    { key: 'disk', label: 'disk', value: '214', unit: 'GiB free', meta: '1 TiB', detail: '72% used · primary volume', trend: [70, 69, 69, 68, 68, 67, 67, 67, 66, 66, 65, 64] },
-    { key: 'network', label: 'network', value: '12', unit: 'KiB/s', meta: 'connected', detail: '↑ 9 KiB/s · ↓ 3 KiB/s', trend: [22, 24, 23, 28, 25, 30, 28, 26, 32, 29, 34, 31] },
-    { key: 'fan', label: 'fan', value: '720', unit: 'rpm', meta: 'quiet', detail: 'automatic cooling', trend: [34, 36, 36, 40, 39, 43, 42, 44, 43, 41, 40, 39] }
-  ]
+  import { onDestroy, onMount } from 'svelte'
+  import { displaySize } from '../displaySize'
 
-  const processes = [
-    { name: 'web-runtime', memory: '1.4 GiB', cpu: 18.2, power: '9.4 W', pid: 2481 },
-    { name: 'desktop-shell', memory: '612 MiB', cpu: 8.6, power: '4.1 W', pid: 1062 },
-    { name: 'text-editor', memory: '488 MiB', cpu: 4.8, power: '2.7 W', pid: 3914 },
-    { name: 'file-indexer', memory: '320 MiB', cpu: 2.4, power: '1.6 W', pid: 1873 },
-    { name: 'sync-worker', memory: '244 MiB', cpu: 1.7, power: '1.1 W', pid: 2160 },
-    { name: 'search-service', memory: '192 MiB', cpu: 1.2, power: '0.8 W', pid: 1204 },
-    { name: 'audio-service', memory: '128 MiB', cpu: 0.6, power: '0.4 W', pid: 934 },
-    { name: 'update-checker', memory: '84 MiB', cpu: 0.2, power: '0.1 W', pid: 3028 }
-  ]
+  export let service
+
+  let snapshot = null
+  let error = ''
+  let loading = true
+  let refreshTimer
+  let histories = {
+    cpu: [],
+    memory: [],
+    swap: [],
+    disk: [],
+    load: [],
+    uptime: [],
+    processes: [],
+    network: []
+  }
+
+  $: memoryPercent = percentage(snapshot?.MemoryUsedBytes, snapshot?.MemoryTotalBytes)
+  $: swapPercent = percentage(snapshot?.SwapUsedBytes, snapshot?.SwapTotalBytes)
+  $: diskPercent = percentage(snapshot?.DiskUsedBytes, snapshot?.DiskTotalBytes)
+  $: metrics = snapshot ? [
+    {
+      key: 'cpu',
+      label: 'cpu',
+      value: snapshot.CPUPercent.toFixed(1),
+      unit: '%',
+      meta: `${snapshot.CPUCores} cores`,
+      detail: `load ${snapshot.LoadAverage.map((value) => value.toFixed(2)).join(' · ')}`,
+      trend: histories.cpu
+    },
+    {
+      key: 'memory',
+      label: 'memory',
+      value: memoryPercent.toFixed(1),
+      unit: '%',
+      meta: 'ram',
+      detail: `${displaySize(snapshot.MemoryUsedBytes)} used · ${displaySize(snapshot.MemoryTotalBytes)} total`,
+      trend: histories.memory
+    },
+    {
+      key: 'swap',
+      label: 'swap',
+      value: snapshot.SwapTotalBytes ? swapPercent.toFixed(1) : '—',
+      unit: snapshot.SwapTotalBytes ? '%' : 'not configured',
+      meta: snapshot.SwapTotalBytes ? 'swap space' : 'no swap',
+      detail: snapshot.SwapTotalBytes
+        ? `${displaySize(snapshot.SwapUsedBytes)} used · ${displaySize(snapshot.SwapTotalBytes)} total`
+        : 'No swap space is configured.',
+      trend: histories.swap
+    },
+    {
+      key: 'disk',
+      label: 'home volume',
+      value: diskPercent.toFixed(1),
+      unit: '% used',
+      meta: 'filesystem',
+      detail: `${displaySize(snapshot.DiskUsedBytes)} used · ${displaySize(snapshot.DiskTotalBytes)} total`,
+      trend: histories.disk
+    },
+    {
+      key: 'load',
+      label: 'load average',
+      value: snapshot.LoadAverage[0].toFixed(2),
+      unit: '1 min',
+      meta: `5m ${snapshot.LoadAverage[1].toFixed(2)}`,
+      detail: `15 minute average ${snapshot.LoadAverage[2].toFixed(2)}`,
+      trend: histories.load
+    },
+    {
+      key: 'uptime',
+      label: 'uptime',
+      value: formatUptime(snapshot.UptimeSeconds),
+      unit: 'system',
+      meta: 'since boot',
+      detail: `collected ${new Date(snapshot.CollectedAt).toLocaleTimeString()}`,
+      trend: histories.uptime
+    },
+    {
+      key: 'processes',
+      label: 'processes',
+      value: String(snapshot.ProcessCount),
+      unit: 'running',
+      meta: 'procfs',
+      detail: `${snapshot.Processes.length} highest CPU samples shown`,
+      trend: histories.processes
+    },
+    {
+      key: 'network',
+      label: 'network',
+      value: (snapshot.NetworkRxKiBPerSecond + snapshot.NetworkTxKiBPerSecond).toFixed(1),
+      unit: 'KiB/s',
+      meta: 'all interfaces',
+      detail: `↑ ${snapshot.NetworkTxKiBPerSecond.toFixed(1)} · ↓ ${snapshot.NetworkRxKiBPerSecond.toFixed(1)} KiB/s`,
+      trend: histories.network
+    }
+  ] : []
+  $: processes = snapshot?.Processes || []
+
+  function percentage(used = 0, total = 0) {
+    return total > 0 ? Math.min(100, (used / total) * 100) : 0
+  }
+
+  function formatUptime(seconds) {
+    const days = Math.floor(seconds / 86400)
+    const hours = Math.floor((seconds % 86400) / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    if (days) return `${days}d ${hours}h`
+    if (hours) return `${hours}h ${minutes}m`
+    return `${minutes}m`
+  }
+
+  function recordHistory(current) {
+    const values = {
+      cpu: current.CPUPercent,
+      memory: percentage(current.MemoryUsedBytes, current.MemoryTotalBytes),
+      swap: percentage(current.SwapUsedBytes, current.SwapTotalBytes),
+      disk: percentage(current.DiskUsedBytes, current.DiskTotalBytes),
+      load: current.LoadAverage[0],
+      uptime: current.UptimeSeconds,
+      processes: current.ProcessCount,
+      network: current.NetworkRxKiBPerSecond + current.NetworkTxKiBPerSecond
+    }
+    histories = Object.fromEntries(Object.entries(histories).map(([key, samples]) => [
+      key,
+      [...samples, values[key]].slice(-24)
+    ]))
+  }
+
+  async function refresh() {
+    try {
+      if (!service?.SystemStatus) throw new Error('The system status service is unavailable.')
+      const current = await service.SystemStatus()
+      recordHistory(current)
+      snapshot = current
+      error = ''
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      loading = false
+    }
+  }
 
   function sparkPoints(values) {
+    if (values.length < 2) return ''
     const min = Math.min(...values)
     const range = Math.max(...values) - min || 1
     return values.map((value, index) => {
@@ -30,9 +154,34 @@
       return `${x},${y}`
     }).join(' ')
   }
+
+  function sparkCurrent(values) {
+    if (!values.length) return { x: 0, y: 16 }
+    const min = Math.min(...values)
+    const range = Math.max(...values) - min || 1
+    return {
+      x: values.length === 1 ? 50 : 100,
+      y: 28 - ((values[values.length - 1] - min) / range) * 22
+    }
+  }
+
+  onMount(() => {
+    refresh()
+    refreshTimer = setInterval(refresh, 2500)
+  })
+
+  onDestroy(() => clearInterval(refreshTimer))
 </script>
 
 <section class="status-screen" aria-label="system status" data-status-screen>
+  {#if error && !snapshot}
+    <p class="status-state" role="alert">{error}</p>
+  {:else if loading && !snapshot}
+    <p class="status-state" role="status">Reading live system status…</p>
+  {:else if snapshot}
+  {#if error}
+    <p class="status-refresh-error" role="alert">{error}</p>
+  {/if}
   <div class="status-grid" data-status-grid>
     {#each metrics as metric (metric.key)}
       <article class="status-card" data-status-card={metric.key}>
@@ -47,6 +196,9 @@
         </div>
         <svg class="status-sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label={`${metric.label} recent trend`}>
           <polyline points={sparkPoints(metric.trend)} />
+          {#if metric.trend.length}
+            <circle cx={sparkCurrent(metric.trend).x} cy={sparkCurrent(metric.trend).y} r="1.8" />
+          {/if}
         </svg>
         <p>{metric.detail}</p>
       </article>
@@ -57,9 +209,9 @@
     <header class="process-heading">
       <div>
         <h2>processes</h2>
-        <span>{processes.length} active</span>
+        <span>{snapshot.ProcessCount} running</span>
       </div>
-      <span class="process-snapshot">demo snapshot</span>
+      <span class="process-snapshot">sampled {new Date(snapshot.CollectedAt).toLocaleTimeString()}</span>
     </header>
     <table>
       <thead>
@@ -67,31 +219,33 @@
           <th scope="col">name</th>
           <th scope="col">memory</th>
           <th scope="col">% cpu</th>
-          <th scope="col">power</th>
           <th scope="col">pid</th>
         </tr>
       </thead>
       <tbody>
-        {#each processes as process (process.pid)}
-          <tr data-process-row={process.name}>
+        {#each processes as process (process.PID)}
+          <tr data-process-row={process.Name}>
             <th scope="row">
               <span class="process-dot" aria-hidden="true"></span>
-              {process.name}
+              {process.Name}
             </th>
-            <td>{process.memory}</td>
+            <td>{displaySize(process.MemoryBytes)}</td>
             <td class="process-cpu">
-              <span>{process.cpu.toFixed(1)}%</span>
+              <span>{process.CPUPercent.toFixed(1)}%</span>
               <span class="process-meter" aria-hidden="true">
-                <span style={`width: ${process.cpu}%`}></span>
+                <span style={`width: ${Math.min(100, process.CPUPercent)}%`}></span>
               </span>
             </td>
-            <td>{process.power}</td>
-            <td>{process.pid}</td>
+            <td>{process.PID}</td>
           </tr>
         {/each}
+        {#if !processes.length}
+          <tr><td colspan="4">No readable processes.</td></tr>
+        {/if}
       </tbody>
     </table>
   </section>
+  {/if}
 </section>
 
 <style>
@@ -196,6 +350,23 @@
     stroke-linejoin: round;
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
+  }
+
+  .status-sparkline circle {
+    fill: var(--screen-accent);
+  }
+
+  .status-state,
+  .status-refresh-error {
+    padding: 16px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: var(--radius-card);
+    color: var(--ink-text-dim);
+    font: 11px var(--font-mono);
+  }
+
+  .status-refresh-error {
+    margin: 0;
   }
 
   .status-card p {

@@ -10,72 +10,13 @@
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
 
-  let primaryTabs = ['clean']
-
-  const fixtureItems = [
-    { path: '/fixture/cache/pacman', name: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
-    { path: '/fixture/cache/browser', name: 'browser cache', reason: 'regenerates when needed', size: 4.6 * 1024 ** 3, tier: 0 },
-    { path: '/fixture/cache/developer', name: 'developer caches', reason: 'build and package caches', size: 3.1 * 1024 ** 3, tier: 0 },
-    { path: '/fixture/data/application', name: 'old application data', reason: 'review before removing', size: 1.8 * 1024 ** 3, tier: 1 },
-    { path: '/fixture/logs/system', name: 'system logs', reason: 'review before removing', size: 0.7 * 1024 ** 3, tier: 1 }
-  ]
-
-  const fixtureService = {
-    DemoMode: async () => true,
-    FrontendReady: async () => {},
-    Scan: async () => fixtureItems.map((item) => ({
-      Path: item.path,
-      Description: item.name,
-      Reason: item.reason,
-      Size: item.size,
-      Tier: item.tier
-    })),
-    PreviewCleanup: async (paths) => {
-      const selected = paths.map((path) => fixtureItems.find((item) => item.path === path))
-      if (selected.some((item) => !item) || new Set(paths).size !== paths.length) {
-        throw new Error('The fixture selection is invalid.')
-      }
-      const items = selected.map((item) => ({
-        Path: item.path,
-        Description: item.name,
-        Reason: item.reason,
-        Size: item.size,
-        Tier: item.tier
-      }))
-      return {
-        PlanHash: `fixture:${items.map((item) => item.Path).join('|')}`,
-        Items: items,
-        TotalSize: items.reduce((total, item) => total + item.Size, 0)
-      }
-    },
-    ExecuteCleanup: async (paths, planHash) => {
-      const preview = await fixtureService.PreviewCleanup(paths)
-      if (preview.PlanHash !== planHash) throw new Error('The fixture plan changed; review it again.')
-      return {
-        PlanHash: preview.PlanHash,
-        Finished: true,
-        Steps: preview.Items.map((item, index) => ({
-          Index: index + 1,
-          Total: preview.Items.length,
-          Status: 'skipped',
-          Message: 'demo mode, nothing is removed'
-        }))
-      }
-    }
-  }
-
-  let items = fixtureItems
+  const primaryTabs = ['clean', 'apps', 'status', 'analyze', 'packages']
+  let items = []
   let service = null
-  let demoMode = false
-  $: primaryTabs = demoMode
-    ? ['clean', 'apps', 'status', 'analyze', 'packages']
-    : ['clean', 'analyze']
+  let safeMode = false
   let activeTab = 'clean'
-  let selectedApps = []
   let startupError = ''
   let confirmOpen = false
-  let appsConfirmOpen = false
-  let appsRemovalComplete = false
   let cleanupBusy = false
   let cleanupError = ''
   let cleanupPreview = null
@@ -89,7 +30,6 @@
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: totalSize = items.reduce((total, item) => total + item.size, 0)
-  $: if (!demoMode && ['apps', 'status', 'packages'].includes(activeTab)) activeTab = 'clean'
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
@@ -99,17 +39,6 @@
 
   function selectUtility(tab) {
     activeTab = activeTab === tab ? 'clean' : tab
-  }
-
-  function requestAppRemoval() {
-    if (!demoMode || !selectedApps.length) return
-    appsConfirmOpen = true
-    appsRemovalComplete = false
-  }
-
-  function completeDemoAppRemoval() {
-    if (!demoMode) return
-    appsRemovalComplete = true
   }
 
   function handleStartupError(event) {
@@ -122,13 +51,13 @@
     window.addEventListener('unhandledrejection', handleStartupError)
 
     try {
-      service = window.runtime ? window.go?.api?.Service : fixtureService
+      service = window.runtime ? window.go?.api?.Service : null
       if (!service) throw new Error('The Wails backend API is unavailable.')
       if (typeof window.runtime?.EventsOn === 'function') {
         const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
         if (typeof unsubscribe === 'function') stopProgressListener = unsubscribe
       }
-      demoMode = await service.DemoMode()
+      safeMode = await service.DemoMode()
       await service.FrontendReady()
       const scanItems = await service.Scan()
       items = scanItems.map((item) => ({
@@ -217,13 +146,7 @@
       <div class="screen-tint utility" class:active={activeTab === 'history' || activeTab === 'settings'}></div>
     </div>
     <header class="top-chrome">
-      <div class="window-controls" aria-label="window controls">
-        <span class="window-dot close"></span>
-        <span class="window-dot minimize"></span>
-        <span class="window-dot maximize"></span>
-      </div>
-
-      <NavPill {demoMode} {activeTab} tabs={primaryTabs} onSelect={(tab) => {
+      <NavPill {activeTab} tabs={primaryTabs} onSelect={(tab) => {
         if (primaryTabs.includes(tab)) activeTab = tab
       }} />
 
@@ -258,14 +181,14 @@
     <main class="app-main" data-main-content>
       {#if activeTab === 'clean'}
         <CleanScreen {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} />
-      {:else if activeTab === 'apps' && demoMode}
-        <AppsScreen bind:selectedApps />
-      {:else if activeTab === 'status' && demoMode}
-        <StatusScreen />
+      {:else if activeTab === 'apps'}
+        <AppsScreen {service} />
+      {:else if activeTab === 'status'}
+        <StatusScreen {service} />
       {:else if activeTab === 'analyze'}
         <AnalyzeScreen />
-      {:else if activeTab === 'packages' && demoMode}
-        <PackagesScreen />
+      {:else if activeTab === 'packages'}
+        <PackagesScreen {service} />
       {:else if activeTab === 'history'}
         <History />
       {:else}
@@ -279,20 +202,6 @@
         <button class="footer-action" disabled={!selectedItems.length || !service} on:click={requestCleanup}>
           clean up · {displaySize(selectedSize)}
         </button>
-      </footer>
-    {:else if activeTab === 'apps' && demoMode}
-      <footer class="screen-footer">
-        <div class="app-footer-selection">
-          {#each selectedApps.slice(0, 3) as appId}
-            <span class="mini-app-icon" aria-label={appId}>{appId.slice(0, 1)}</span>
-          {/each}
-          <span>{selectedApps.length} selected</span>
-        </div>
-        <button
-          class="footer-action"
-          disabled={!selectedApps.length || !demoMode}
-          on:click={requestAppRemoval}
-        >remove {selectedApps.length}</button>
       </footer>
     {/if}
 
@@ -320,8 +229,8 @@
               <input type="checkbox" bind:checked={confirmAcknowledged} />
               I have reviewed these items.
             </label>
-            {#if demoMode}
-              <p class="demo-notice">Demo mode is read only; nothing is removed.</p>
+            {#if safeMode}
+              <p class="demo-notice">Safe mode is read only; nothing is removed.</p>
             {/if}
             {#if progressSteps.length}
               <ol class="cleanup-progress" aria-label="cleanup progress">
@@ -342,39 +251,13 @@
                 class="dialog-run"
                 disabled={!confirmAcknowledged || cleanupBusy || cleanupRunning || cleanupResult?.Finished}
                 on:click={confirmCleanup}
-              >{cleanupRunning ? 'running…' : cleanupResult?.Finished ? 'finished' : demoMode ? 'run demo cleanup' : 'confirm cleanup'}</button>
+              >{cleanupRunning ? 'running…' : cleanupResult?.Finished ? 'finished' : safeMode ? 'run in safe mode' : 'confirm cleanup'}</button>
             {/if}
           </div>
         </dialog>
       </div>
     {/if}
 
-    {#if appsConfirmOpen}
-      <div class="dialog-backdrop">
-        <dialog open class="confirm-card" aria-modal="true" aria-labelledby="apps-confirm-title">
-          <p class="dialog-label">review app removal</p>
-          <h2 id="apps-confirm-title">Selected applications</h2>
-          <p class="demo-notice">demo mode, nothing is removed</p>
-          <ol class="cleanup-progress" aria-label="app removal steps">
-            {#each selectedApps as appId, index (appId)}
-              <li data-app-removal-step={appsRemovalComplete ? 'skipped' : 'pending'} role="status">
-                <strong>{appsRemovalComplete ? 'skipped' : 'ready'}</strong>
-                <span>step {index + 1} of {selectedApps.length} · {appId}</span>
-                <small>{appsRemovalComplete ? 'demo mode, nothing is removed' : 'awaiting confirmation'}</small>
-              </li>
-            {/each}
-          </ol>
-          <div class="dialog-actions">
-            <button class="dialog-close" on:click={() => (appsConfirmOpen = false)}>close</button>
-            <button
-              class="dialog-run"
-              disabled={appsRemovalComplete || !demoMode}
-              on:click={completeDemoAppRemoval}
-            >{appsRemovalComplete ? 'finished' : 'run demo removal'}</button>
-          </div>
-        </dialog>
-      </div>
-    {/if}
   </div>
 {/if}
 
@@ -610,36 +493,16 @@
   }
 
   .screen-tint {
+    background:
+      radial-gradient(ellipse at 50% -14%, var(--screen-glow) 0%, transparent 58%),
+      radial-gradient(ellipse at 92% 18%, rgba(255, 255, 255, 0.025) 0%, transparent 34%),
+      linear-gradient(160deg, var(--screen-background-top), var(--screen-background-bottom) 74%);
     opacity: 0;
     transition: opacity var(--motion-tint-crossfade) var(--easing);
   }
 
   .screen-tint.active {
     opacity: 1;
-  }
-
-  .screen-tint.clean {
-    background: linear-gradient(160deg, var(--tint-clean-top), var(--tint-clean-bottom) 74%);
-  }
-
-  .screen-tint.apps {
-    background: linear-gradient(160deg, var(--tint-apps-top), var(--tint-apps-bottom) 74%);
-  }
-
-  .screen-tint.status {
-    background: linear-gradient(160deg, var(--tint-status-top), var(--tint-status-bottom) 74%);
-  }
-
-  .screen-tint.analyze {
-    background: linear-gradient(160deg, var(--tint-analyze-top), var(--tint-analyze-bottom) 74%);
-  }
-
-  .screen-tint.packages {
-    background: linear-gradient(160deg, var(--tint-packages-top), var(--tint-packages-bottom) 74%);
-  }
-
-  .screen-tint.utility {
-    background: linear-gradient(160deg, var(--tint-history-settings-top), var(--tint-history-settings-bottom) 74%);
   }
 
   .top-chrome {
@@ -649,32 +512,40 @@
     --wails-draggable: drag;
   }
 
-  .window-controls {
-    position: absolute;
-    top: 50%;
-    left: 32px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    transform: translateY(-50%);
+  .screen-tint.clean {
+    --screen-glow: var(--tint-clean-glow);
+    --screen-background-top: var(--tint-clean-top);
+    --screen-background-bottom: var(--tint-clean-bottom);
   }
 
-  .window-dot {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
+  .screen-tint.apps {
+    --screen-glow: var(--tint-apps-glow);
+    --screen-background-top: var(--tint-apps-top);
+    --screen-background-bottom: var(--tint-apps-bottom);
   }
 
-  .window-dot.close {
-    background: var(--window-dot-close);
+  .screen-tint.status {
+    --screen-glow: var(--tint-status-glow);
+    --screen-background-top: var(--tint-status-top);
+    --screen-background-bottom: var(--tint-status-bottom);
   }
 
-  .window-dot.minimize {
-    background: var(--window-dot-minimize);
+  .screen-tint.analyze {
+    --screen-glow: var(--tint-analyze-glow);
+    --screen-background-top: var(--tint-analyze-top);
+    --screen-background-bottom: var(--tint-analyze-bottom);
   }
 
-  .window-dot.maximize {
-    background: var(--window-dot-maximize);
+  .screen-tint.packages {
+    --screen-glow: var(--tint-packages-glow);
+    --screen-background-top: var(--tint-packages-top);
+    --screen-background-bottom: var(--tint-packages-bottom);
+  }
+
+  .screen-tint.utility {
+    --screen-glow: var(--tint-history-settings-glow);
+    --screen-background-top: var(--tint-history-settings-top);
+    --screen-background-bottom: var(--tint-history-settings-bottom);
   }
 
   .header-actions {
@@ -741,26 +612,6 @@
     font: 12px var(--font-mono);
   }
 
-  .app-footer-selection {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
-  }
-
-  .mini-app-icon {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 6px;
-    background: var(--ink-card-raised);
-    color: var(--screen-accent);
-    font-size: 11px;
-  }
-
   .screen-footer .footer-action {
     min-width: 250px;
     min-height: 52px;
@@ -809,10 +660,6 @@
   }
 
   @media (max-width: 760px) {
-    .window-controls {
-      left: 12px;
-    }
-
     .header-actions {
       right: 12px;
     }

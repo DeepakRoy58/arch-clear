@@ -1,102 +1,8 @@
 <script>
-  const packageFixtures = [
-    {
-      id: 'base-filesystem',
-      name: 'base-filesystem',
-      version: '2025.01-2',
-      repository: 'core',
-      group: 'base',
-      size: 2.4 * 1024 ** 2,
-      description: 'Core filesystem layout and shared system directories.',
-      dependencies: ['glibc', 'bash', 'filesystem'],
-      update: false,
-      orphan: false
-    },
-    {
-      id: 'kernel',
-      name: 'kernel',
-      version: '6.12.8-1',
-      repository: 'core',
-      group: 'system',
-      size: 145.8 * 1024 ** 2,
-      description: 'The Linux kernel and its standard modules.',
-      dependencies: ['initramfs-tools', 'firmware'],
-      update: true,
-      orphan: false
-    },
-    {
-      id: 'graphics-stack',
-      name: 'graphics-stack',
-      version: '24.3.4-1',
-      repository: 'extra',
-      group: 'graphics',
-      size: 78.6 * 1024 ** 2,
-      description: 'Open graphics drivers and rendering libraries.',
-      dependencies: ['mesa-libs', 'vulkan-loader'],
-      update: true,
-      orphan: false
-    },
-    {
-      id: 'audio-service',
-      name: 'audio-service',
-      version: '1.4.2-3',
-      repository: 'extra',
-      group: 'multimedia',
-      size: 12.8 * 1024 ** 2,
-      description: 'Audio routing and session management.',
-      dependencies: ['alsa-lib', 'dbus'],
-      update: false,
-      orphan: false
-    },
-    {
-      id: 'network-tools',
-      name: 'network-tools',
-      version: '3.2.1-1',
-      repository: 'core',
-      group: 'system',
-      size: 8.2 * 1024 ** 2,
-      description: 'Command-line utilities for network inspection.',
-      dependencies: ['libnl', 'openssl'],
-      update: false,
-      orphan: false
-    },
-    {
-      id: 'text-runtime',
-      name: 'text-runtime',
-      version: '22.14.0-1',
-      repository: 'extra',
-      group: 'development',
-      size: 34.1 * 1024 ** 2,
-      description: 'Runtime libraries used by installed text tools.',
-      dependencies: ['icu', 'zlib'],
-      update: false,
-      orphan: false
-    },
-    {
-      id: 'archive-utils',
-      name: 'archive-utils',
-      version: '3.7.7-1',
-      repository: 'core',
-      group: 'base',
-      size: 5.3 * 1024 ** 2,
-      description: 'Utilities for reading common archive formats.',
-      dependencies: ['xz', 'zstd'],
-      update: false,
-      orphan: false
-    },
-    {
-      id: 'legacy-fonts',
-      name: 'legacy-fonts',
-      version: '1.0.8-2',
-      repository: 'extra',
-      group: 'fonts',
-      size: 1.8 * 1024 ** 2,
-      description: 'Font compatibility files not required by other packages.',
-      dependencies: [],
-      update: false,
-      orphan: true
-    }
-  ]
+  import { onMount } from 'svelte'
+  import { displaySize } from '../displaySize'
+
+  export let service
 
   const filters = [
     { key: 'all', label: 'all packages' },
@@ -104,24 +10,40 @@
     { key: 'orphans', label: 'orphans' }
   ]
 
+  let packages = []
+  let loading = true
+  let error = ''
   let filter = 'all'
   let search = ''
-  let selectedId = 'base-filesystem'
-  $: filteredPackages = packageFixtures.filter((pkg) => {
+  let selectedId = ''
+  $: filteredPackages = packages.filter((pkg) => {
     const matchesFilter =
       filter === 'all' ||
-      (filter === 'updates' && pkg.update) ||
-      (filter === 'orphans' && pkg.orphan)
+      (filter === 'updates' && pkg.UpdateAvailable) ||
+      (filter === 'orphans' && pkg.Orphan)
     const query = search.trim().toLowerCase()
-    return matchesFilter && (!query || `${pkg.name} ${pkg.description}`.toLowerCase().includes(query))
+    return matchesFilter && (!query || `${pkg.Name} ${pkg.Description}`.toLowerCase().includes(query))
   })
-  $: selectedPackage = filteredPackages.find((pkg) => pkg.id === selectedId) || filteredPackages[0] || null
+  $: selectedPackage = filteredPackages.find((pkg) => pkg.Name === selectedId) || filteredPackages[0] || null
   $: filterCount = (key) => key === 'all'
-    ? packageFixtures.length
-    : packageFixtures.filter((pkg) => key === 'updates' ? pkg.update : pkg.orphan).length
-  $: formatSize = (bytes) => bytes >= 1024 ** 2
-    ? `${(bytes / 1024 ** 2).toFixed(1)} MiB`
-    : `${(bytes / 1024).toFixed(1)} KiB`
+    ? packages.length
+    : packages.filter((pkg) => key === 'updates' ? pkg.UpdateAvailable : pkg.Orphan).length
+
+  async function loadPackages() {
+    loading = true
+    error = ''
+    try {
+      if (!service?.Packages) throw new Error('The pacman inventory service is unavailable.')
+      packages = await service.Packages()
+      selectedId = packages[0]?.Name || ''
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      loading = false
+    }
+  }
+
+  onMount(loadPackages)
 </script>
 
 <section class="packages-screen" aria-label="package inventory" data-packages-screen>
@@ -146,6 +68,11 @@
     </label>
   </header>
 
+  {#if error}
+    <p class="package-empty" role="alert">{error}</p>
+  {:else if loading}
+    <p class="package-empty" role="status">Reading the pacman package database…</p>
+  {:else}
   <div class="packages-layout" data-packages-layout>
     <aside class="package-list" aria-label="packages">
       <header class="package-list-heading">
@@ -153,24 +80,24 @@
         <span>name · version · size</span>
       </header>
       <div class="package-list-rows">
-        {#each filteredPackages as pkg (pkg.id)}
+        {#each filteredPackages as pkg (pkg.Name)}
           <button
             type="button"
             class="package-row"
-            class:selected={selectedPackage?.id === pkg.id}
-            aria-pressed={selectedPackage?.id === pkg.id}
-            data-package-row={pkg.id}
-            on:click={() => (selectedId = pkg.id)}
+            class:selected={selectedPackage?.Name === pkg.Name}
+            aria-pressed={selectedPackage?.Name === pkg.Name}
+            data-package-row={pkg.Name}
+            on:click={() => (selectedId = pkg.Name)}
           >
             <span class="package-mark" aria-hidden="true"></span>
             <span class="package-name">
-              <strong>{pkg.name}</strong>
-              <small>{pkg.version} · {pkg.repository}</small>
+              <strong>{pkg.Name}</strong>
+              <small>{pkg.Version} · {pkg.Group || 'no group'}</small>
             </span>
-            <span class="package-row-size">{formatSize(pkg.size)}</span>
-            {#if pkg.update}
+            <span class="package-row-size">{displaySize(pkg.Size)}</span>
+            {#if pkg.UpdateAvailable}
               <span class="package-state update">update</span>
-            {:else if pkg.orphan}
+            {:else if pkg.Orphan}
               <span class="package-state orphan">orphan</span>
             {/if}
           </button>
@@ -184,26 +111,26 @@
     {#if selectedPackage}
       <section class="package-detail" aria-label="package details" data-package-detail>
         <header class="package-detail-heading">
-          <span class="package-repository">{selectedPackage.repository} · {selectedPackage.group}</span>
-          <h2>{selectedPackage.name}</h2>
-          <p>{selectedPackage.description}</p>
+          <span class="package-repository">{selectedPackage.Group || 'no package group'} · pacman</span>
+          <h2>{selectedPackage.Name}</h2>
+          <p>{selectedPackage.Description || 'No package description is provided by the local database.'}</p>
         </header>
 
         <div class="package-facts">
-          <div><span>installed version</span><strong>{selectedPackage.version}</strong></div>
-          <div><span>installed size</span><strong>{formatSize(selectedPackage.size)}</strong></div>
-          <div><span>repository</span><strong>{selectedPackage.repository}</strong></div>
-          <div><span>state</span><strong>{selectedPackage.update ? 'update available' : selectedPackage.orphan ? 'orphaned' : 'installed'}</strong></div>
+          <div><span>installed version</span><strong>{selectedPackage.Version}</strong></div>
+          <div><span>installed size</span><strong>{displaySize(selectedPackage.Size)}</strong></div>
+          <div><span>install reason</span><strong>{selectedPackage.InstallReason || 'not reported'}</strong></div>
+          <div><span>state</span><strong>{selectedPackage.UpdateAvailable ? `update to ${selectedPackage.UpdateVersion}` : selectedPackage.Orphan ? 'unrequired dependency' : 'installed'}</strong></div>
         </div>
 
         <section class="package-dependencies" aria-label="dependencies">
           <header>
             <h3>dependencies</h3>
-            <span>{selectedPackage.dependencies.length} listed</span>
+            <span>{selectedPackage.Dependencies.length} listed</span>
           </header>
-          {#if selectedPackage.dependencies.length}
+          {#if selectedPackage.Dependencies.length}
             <div class="dependency-list">
-              {#each selectedPackage.dependencies as dependency (dependency)}
+              {#each selectedPackage.Dependencies as dependency (dependency)}
                 <span class="dependency-chip">{dependency}</span>
               {/each}
             </div>
@@ -213,7 +140,7 @@
         </section>
 
         <footer class="package-readonly-note">
-          <span>{packageFixtures.length} package demo snapshot</span>
+          <span>{packages.length} installed packages</span>
           <span>read only · no system changes</span>
         </footer>
       </section>
@@ -223,6 +150,7 @@
       </section>
     {/if}
   </div>
+  {/if}
 </section>
 
 <style>

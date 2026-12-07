@@ -1,103 +1,38 @@
 <script>
+  import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
 
-  export let selectedApps = []
+  export let service
 
-  const appFixtures = [
-    {
-      id: 'firefox',
-      name: 'Firefox',
-      version: '132.0.2',
-      size: 1.31 * 1024 ** 3,
-      lastUsed: 'active 1 hour ago',
-      lastUsedHours: 1,
-      category: 'uninstall',
-      icon: 'F',
-      files: [
-        { kind: 'application', path: '/usr/lib/firefox', size: 1.24 * 1024 ** 3 },
-        { kind: 'temporary cache', path: '~/.cache/mozilla/firefox', size: 68 * 1024 ** 2 }
-      ]
-    },
-    {
-      id: 'chromium',
-      name: 'Chromium',
-      version: '130.0.6723.91',
-      size: 742 * 1024 ** 2,
-      lastUsed: 'active 3 hours ago',
-      lastUsedHours: 3,
-      category: 'uninstall',
-      icon: 'C',
-      files: [
-        { kind: 'application', path: '/usr/lib/chromium', size: 711 * 1024 ** 2 },
-        { kind: 'temporary cache', path: '~/.cache/chromium', size: 31 * 1024 ** 2 }
-      ]
-    },
-    {
-      id: 'visual-studio-code',
-      name: 'Visual Studio Code',
-      version: '1.95.3',
-      size: 913.4 * 1024 ** 2,
-      lastUsed: 'active 2 days ago',
-      lastUsedHours: 48,
-      category: 'uninstall',
-      icon: 'V',
-      files: [
-        { kind: 'application', path: '/usr/lib/code', size: 913.4 * 1024 ** 2 },
-        { kind: 'temporary cache', path: '~/.cache/Code/Cache', size: 3.1 * 1024 ** 2 },
-        { kind: 'temporary cache', path: '~/.cache/Code/CachedData', size: 37 * 1024 },
-        { kind: 'shared file list', path: '~/.local/share/recently-used.xbel', size: 9 * 1024 },
-        { kind: 'electron cache', path: '~/.config/Code/GPUCache', size: 4 * 1024 ** 2 }
-      ]
-    },
-    {
-      id: 'gimp',
-      name: 'GIMP',
-      version: '3.0.0',
-      size: 284 * 1024 ** 2,
-      lastUsed: 'active yesterday',
-      lastUsedHours: 24,
-      category: 'updates',
-      icon: 'G',
-      files: [
-        { kind: 'application', path: '/usr/lib/gimp', size: 284 * 1024 ** 2 }
-      ]
-    },
-    {
-      id: 'discord',
-      name: 'Discord',
-      version: '0.0.76',
-      size: 188 * 1024 ** 2,
-      lastUsed: 'active 5 days ago',
-      lastUsedHours: 120,
-      category: 'startup',
-      icon: 'D',
-      files: [
-        { kind: 'application', path: '/opt/discord', size: 188 * 1024 ** 2 },
-        { kind: 'startup entry', path: '~/.config/autostart/discord.desktop', size: 2 * 1024 }
-      ]
-    }
-  ]
-
-  const categories = ['uninstall', 'updates', 'startup']
+  const categories = ['all', 'updates', 'startup']
   const sortOptions = [
     { key: 'name', label: 'name' },
-    { key: 'size', label: 'app size' },
-    { key: 'lastUsed', label: 'last used' }
+    { key: 'size', label: 'package size' }
   ]
 
-  let category = 'uninstall'
+  let applications = []
+  let loading = true
+  let error = ''
+  let category = 'all'
   let sortBy = 'name'
   let sortDescending = false
+  let selectedId = ''
 
-  $: visibleApps = appFixtures.filter((app) => app.category === category)
+  $: visibleApps = applications.filter((app) =>
+    category === 'all' ||
+    (category === 'updates' && app.UpdateAvailable) ||
+    (category === 'startup' && app.Startup)
+  )
   $: sortedApps = [...visibleApps].sort((left, right) => {
     let order = 0
-    if (sortBy === 'size') order = left.size - right.size
-    else if (sortBy === 'lastUsed') order = left.lastUsedHours - right.lastUsedHours
-    else order = left.name.localeCompare(right.name)
+    if (sortBy === 'size') {
+      const leftSize = left.Size || Number.MAX_SAFE_INTEGER
+      const rightSize = right.Size || Number.MAX_SAFE_INTEGER
+      order = leftSize - rightSize
+    } else order = left.Name.localeCompare(right.Name)
     return sortDescending ? -order : order
   })
-  $: totalSize = visibleApps.reduce((total, app) => total + app.size, 0)
+  $: sizedApplicationCount = visibleApps.filter((app) => app.Size > 0).length
 
   function chooseSort(key) {
     if (sortBy === key) sortDescending = !sortDescending
@@ -107,16 +42,26 @@
     }
   }
 
-  function toggleSelection(id) {
-    selectedApps = selectedApps.includes(id)
-      ? selectedApps.filter((selected) => selected !== id)
-      : [...selectedApps, id]
+  async function loadApplications() {
+    loading = true
+    error = ''
+    try {
+      if (!service?.Applications) throw new Error('The application inventory service is unavailable.')
+      applications = await service.Applications()
+      selectedId = applications[0]?.ID || ''
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      loading = false
+    }
   }
+
+  onMount(loadApplications)
 </script>
 
 <section class="apps-screen" aria-label="apps screen" data-apps-screen>
   <div class="apps-toolbar">
-    <div class="segments" role="group" aria-label="package groups">
+    <div class="segments" role="group" aria-label="application filters">
       {#each categories as option}
         <button
           type="button"
@@ -140,49 +85,60 @@
   </div>
 
   <div class="apps-summary">
-    <strong>{category === 'uninstall' ? 'installed apps' : category}</strong>
-    <span>{visibleApps.length} apps · {displaySize(totalSize)}</span>
+    <strong>{category === 'all' ? 'installed applications' : category}</strong>
+    <span>{visibleApps.length} applications · {sizedApplicationCount} package sizes available</span>
   </div>
 
-  <div class="app-list">
-    {#each sortedApps as app (app.id)}
-      <article class="application-entry" class:selected={selectedApps.includes(app.id)} data-app-row={app.id}>
-        <div class="app-row">
-          <div class="app-icon" data-app={app.id} aria-hidden="true">{app.icon}</div>
-          <div class="app-copy">
-            <strong>{app.name}</strong>
-            <span>{app.version} · {displaySize(app.size)} · {app.lastUsed}</span>
-          </div>
-          <span class="app-sort-size">{displaySize(app.size)}</span>
-          <label class="app-checkbox-wrap">
-            <input
-              type="checkbox"
-              class="app-checkbox"
-              aria-label={`Select ${app.name}`}
-              checked={selectedApps.includes(app.id)}
-              on:change={() => toggleSelection(app.id)}
-            />
-          </label>
-        </div>
+  {#if error}
+    <p class="apps-state" role="alert">{error}</p>
+  {:else if loading}
+    <p class="apps-state" role="status">Reading desktop applications…</p>
+  {:else}
+    <div class="app-list">
+      {#each sortedApps as app (app.ID)}
+        <article class="application-entry" class:selected={selectedId === app.ID} data-app-row={app.ID}>
+          <button
+            type="button"
+            class="app-row"
+            aria-expanded={selectedId === app.ID}
+            aria-label={`${app.Name}, ${app.Source}`}
+            on:click={() => (selectedId = selectedId === app.ID ? '' : app.ID)}
+          >
+            <span class="app-icon" aria-hidden="true">{app.Name.slice(0, 1).toUpperCase()}</span>
+            <span class="app-copy">
+              <strong>{app.Name}</strong>
+              <span>{app.Package ? `${app.Package} · ${app.Version}` : `${app.Source} · package unknown`}</span>
+            </span>
+            <span class="app-sort-size">{app.Size ? displaySize(app.Size) : 'size unavailable'}</span>
+          </button>
 
-        {#if selectedApps.includes(app.id)}
+          {#if selectedId === app.ID}
           <div class="app-details">
             <header>
-              <strong>ready to remove</strong>
-              <span>{app.files.length} paths</span>
+              <strong>{app.Package || app.Source}</strong>
+              <span>{app.UpdateAvailable ? 'update available' : 'installed'}</span>
             </header>
-            {#each app.files as file}
-              <div class="removal-row" data-removal-row>
-                <span class="removal-kind">{file.kind}</span>
-                <code>{file.path}</code>
-                <span class="removal-size">{displaySize(file.size)}</span>
-              </div>
-            {/each}
+            <div class="app-details-row">
+              <span>desktop file</span>
+              <code>{app.DesktopFile}</code>
+            </div>
+            <div class="app-details-row">
+              <span>launch command</span>
+              <code>{app.Exec || 'D-Bus activation'}</code>
+            </div>
+            <div class="app-details-row">
+              <span>categories</span>
+              <code>{app.Categories?.join(' · ') || 'none listed'}</code>
+            </div>
           </div>
-        {/if}
-      </article>
-    {/each}
-  </div>
+          {/if}
+        </article>
+      {/each}
+      {#if !sortedApps.length}
+        <p class="apps-state">No installed desktop applications match this filter.</p>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -284,11 +240,22 @@
 
   .app-row {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
     align-items: center;
     gap: 16px;
+    width: 100%;
     min-height: 64px;
     padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .app-row:focus-visible {
+    outline: 2px solid var(--screen-accent);
+    outline-offset: -2px;
   }
 
   .app-icon {
@@ -301,31 +268,6 @@
     background: var(--ink-card);
     color: var(--screen-accent);
     font: 600 16px var(--font-mono);
-  }
-
-  .app-icon[data-app='firefox'] {
-    background: var(--tint-apps-accent);
-    color: var(--tint-apps-bottom);
-  }
-
-  .app-icon[data-app='chromium'] {
-    background: var(--tint-packages-accent);
-    color: var(--pill-text);
-  }
-
-  .app-icon[data-app='visual-studio-code'] {
-    background: var(--tint-clean-accent);
-    color: var(--pill-text);
-  }
-
-  .app-icon[data-app='gimp'] {
-    background: var(--tier-review);
-    color: var(--pill-text);
-  }
-
-  .app-icon[data-app='discord'] {
-    background: var(--ok);
-    color: var(--pill-text);
   }
 
   .app-copy {
@@ -344,41 +286,9 @@
   }
 
   .app-copy span,
-  .app-sort-size,
-  .removal-size {
+  .app-sort-size {
     color: var(--ink-text-dim);
     font: 11px var(--font-mono);
-  }
-
-  .app-checkbox-wrap {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-  }
-
-  .app-checkbox {
-    appearance: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    border: 1px solid var(--ink-text-faint);
-    border-radius: 2px;
-    background: transparent;
-    cursor: pointer;
-  }
-
-  .app-checkbox:checked {
-    border-color: var(--screen-accent);
-    background: var(--screen-accent);
-  }
-
-  .app-checkbox:checked::after {
-    display: block;
-    color: var(--pill-text);
-    content: '✓';
-    font: 12px/14px var(--font-ui);
-    text-align: center;
   }
 
   .app-details {
@@ -403,22 +313,30 @@
     font: 10px var(--font-mono);
   }
 
-  .removal-row {
+  .app-details-row {
     display: grid;
-    grid-template-columns: 112px minmax(0, 1fr) auto;
+    grid-template-columns: 112px minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     min-height: 32px;
     border-top: 1px solid var(--ink-hairline);
   }
 
-  .removal-kind,
-  .removal-row code {
+  .app-details-row > span,
+  .app-details-row code {
     overflow: hidden;
     color: var(--ink-text-dim);
     font: 10px var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .apps-state {
+    padding: 20px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: var(--radius-card);
+    color: var(--ink-text-dim);
+    font: 12px var(--font-mono);
   }
 
 </style>

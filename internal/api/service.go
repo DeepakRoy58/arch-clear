@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"arch-clear/internal/hostdata"
 	"arch-clear/internal/plan"
 	"arch-clear/internal/run"
 	"arch-clear/internal/scan/browser"
@@ -116,6 +117,21 @@ func (s *Service) AnalyzeHome() (disk.Report, error) {
 		return disk.Report{}, fmt.Errorf("analyze home disk usage: %w", err)
 	}
 	return report, nil
+}
+
+// Applications returns installed applications from visible desktop entries.
+func (s *Service) Applications() ([]hostdata.Application, error) {
+	return hostdata.Applications()
+}
+
+// Packages returns the installed pacman package inventory and local update data.
+func (s *Service) Packages() ([]hostdata.Package, error) {
+	return hostdata.Packages()
+}
+
+// SystemStatus returns measured Linux resource and process data.
+func (s *Service) SystemStatus() (hostdata.SystemStatus, error) {
+	return hostdata.Snapshot()
 }
 
 // PreviewCleanup re-scans and hashes the exact selected items before confirmation.

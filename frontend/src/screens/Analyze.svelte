@@ -2,25 +2,7 @@
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
 
-  const previewReport = {
-    TotalBytes: 1024 ** 4,
-    UsedBytes: 683 * 1024 ** 3,
-    AvailableBytes: 341 * 1024 ** 3,
-    Entries: [
-      { Name: '.cache', Kind: 'directory', Size: 42.6 * 1024 ** 3, Files: 18342 },
-      { Name: 'Projects', Kind: 'directory', Size: 28.1 * 1024 ** 3, Files: 14280 },
-      { Name: 'Downloads', Kind: 'directory', Size: 13.4 * 1024 ** 3, Files: 893 },
-      { Name: 'Pictures', Kind: 'directory', Size: 6.8 * 1024 ** 3, Files: 1240 },
-      { Name: 'Documents', Kind: 'directory', Size: 2.2 * 1024 ** 3, Files: 416 }
-    ],
-    TotalEntries: 5,
-    ScannedEntries: 35171,
-    SkippedMounts: 0,
-    Partial: false,
-    Truncated: false
-  }
-
-  let report = typeof window !== 'undefined' && window.runtime ? null : previewReport
+  let report = null
   let selectedName = ''
   let loading = false
   let error = ''
@@ -35,10 +17,6 @@
     loading = true
     error = ''
     try {
-      if (typeof window === 'undefined' || !window.runtime) {
-        report = previewReport
-        return
-      }
       report = null
       selectedName = ''
       const service = window.go?.api?.Service

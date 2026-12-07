@@ -19,7 +19,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const version = "0.1.0"
+const version = "0.2.2"
 
 // Main logs process startup and dispatches the supported command-line forms.
 func Main(args []string) int {

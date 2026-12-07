@@ -1,5 +1,4 @@
 <script>
-  export let demoMode = false
   export let activeTab = 'clean'
   export let tabs = ['clean']
   export let onSelect = () => {}
@@ -14,9 +13,6 @@
         <rect x="56" y="158" width="56" height="28" rx="14" fill="var(--logo-accent)" />
       </svg>
     </span>
-    {#if demoMode}
-      <span class="demo-chip">demo</span>
-    {/if}
   </button>
   <div class="nav-tabs" role="tablist" aria-label="views">
     {#each tabs as tab}
@@ -69,15 +65,6 @@
     height: 28px;
     border-radius: 50%;
     background: var(--pill-white);
-  }
-
-  .demo-chip {
-    padding: 4px 8px;
-    border-radius: var(--radius-pill);
-    background: var(--screen-accent);
-    color: var(--pill-text);
-    font: 10px var(--font-mono);
-    font-weight: 700;
   }
 
   .nav-tabs {
