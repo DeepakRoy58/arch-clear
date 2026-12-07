@@ -113,11 +113,12 @@ try {
   console.log(`clean layout gate: ${layoutGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(layoutGate)}`)
   console.log('clean visual differences: no dedicated clean mockup in .agent/refs; the fixture has an empty risk tier.')
   assert.ok(layoutGatePassed, 'clean layout gate must pass before the screen is committed')
-  assert.deepEqual(tabs, ['clean'], 'unbuilt primary tabs must stay hidden')
+  assert.deepEqual(tabs, ['clean', 'apps'], 'unbuilt primary tabs must stay hidden')
   assert.ok(rowCount > 0, 'clean screen must contain rows')
   assert.match(footerButton, /^clean up · /, 'footer action must show the cleanup label and size')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
   await page.screenshot({ path: '/tmp/arch-clear-clean.png' })
+  console.log('clean screenshot: /tmp/arch-clear-clean.png')
 
   const firstRow = page.locator('[data-clean-row]').first()
   const initialRowColor = await firstRow.evaluate((row) => getComputedStyle(row).backgroundColor)
@@ -145,6 +146,85 @@ try {
   assert.equal(await page.locator('[data-cleanup-step]').count(), 1)
   assert.equal(await page.getByRole('button', { name: 'finished' }).count(), 1)
   await page.getByRole('button', { name: 'close' }).click()
+
+  await page.getByRole('tab', { name: 'apps' }).click()
+  await page.waitForSelector('[data-apps-screen]')
+  const appsRowCount = await page.locator('.app-row').count()
+  assert.deepEqual(appsRowCount, 3)
+  assert.deepEqual(await page.locator('.sort-labels button').allTextContents(), ['name ↑', 'app size', 'last used'])
+  await page.getByRole('button', { name: 'Sort by last used' }).click()
+  const lastUsedSortOrder = await page.locator('.app-copy strong').allTextContents()
+  assert.deepEqual(
+    lastUsedSortOrder,
+    ['Firefox', 'Chromium', 'Visual Studio Code'],
+    'last-used sort must follow the actual age rather than display text'
+  )
+  await page.getByRole('button', { name: 'Sort by name' }).click()
+  const appIconBounds = await page.locator('.app-icon').first().boundingBox()
+  const appCheckboxBounds = await page.locator('.app-checkbox').first().boundingBox()
+  assert.equal(appIconBounds.width, 40, 'app icons must be 40 pixels square')
+  assert.equal(appIconBounds.height, 40, 'app icons must be 40 pixels square')
+  assert.equal(appCheckboxBounds.width, 16, 'app selection must use square checkboxes')
+  assert.equal(appCheckboxBounds.height, 16, 'app selection must use square checkboxes')
+  await page.getByRole('button', { name: 'updates' }).click()
+  assert.equal(await page.locator('.app-row').count(), 1, 'package segments must filter their rows')
+  await page.getByRole('button', { name: 'uninstall' }).click()
+  await page.getByLabel('Select Visual Studio Code').check()
+  const selectedApp = page.locator('[data-app-row="visual-studio-code"]')
+  const appDetailsHeading = await selectedApp.locator('.app-details > header strong').innerText()
+  const selectedPathCount = await selectedApp.locator('[data-removal-row]').count()
+  const appFooterText = (await page.locator('.screen-footer .footer-action').innerText()).trim()
+  const appFooterWidth = (await page.locator('.screen-footer .footer-action').boundingBox()).width
+  const appMiniIconCount = await page.locator('.mini-app-icon').count()
+  const appsMainWidth = (await page.locator('[data-main-content]').boundingBox()).width
+  const appsVisibleText = (await page.locator('body').innerText()).toLowerCase()
+  const appsGate = {
+    navCenterDelta: layoutGate.navCenterDelta,
+    mainWidth: appsMainWidth,
+    distinctAccentCount: layoutGate.distinctAccentCount,
+    cleanSectionsPresent: layoutGate.sectionOrder.join(',') === 'safe,review,risk',
+    noPlaceholder: !appsVisibleText.includes('ready for its next scan'),
+    rows: appsRowCount,
+    iconSize: [appIconBounds.width, appIconBounds.height],
+    checkboxSize: [appCheckboxBounds.width, appCheckboxBounds.height],
+    expandedHeading: appDetailsHeading,
+    expandedPathCount: selectedPathCount,
+    footerText: appFooterText,
+    footerWidth: appFooterWidth,
+    miniIconCount: appMiniIconCount
+  }
+  const appsGatePassed =
+    appsGate.navCenterDelta <= 2 &&
+    appsGate.mainWidth >= 1180 - 64 &&
+    appsGate.distinctAccentCount === 5 &&
+    appsGate.cleanSectionsPresent &&
+    appsGate.noPlaceholder &&
+    appsGate.rows > 0 &&
+    appsGate.iconSize.join(',') === '40,40' &&
+    appsGate.checkboxSize.join(',') === '16,16' &&
+    appsGate.expandedHeading === 'ready to remove' &&
+    appsGate.expandedPathCount === 5 &&
+    appsGate.footerText === 'remove 1' &&
+    appsGate.footerWidth >= 250 &&
+    appsGate.miniIconCount === 1
+  console.log(`apps layout gate: ${appsGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(appsGate)}`)
+  assert.ok(appsGatePassed, 'apps layout gate must pass before the screen is committed')
+  await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
+  console.log('apps screenshot: /tmp/arch-clear-apps.png')
+  console.log('apps visual differences: reference uses full app artwork; the demo uses 40px monogram icons and generic package paths.')
+  assert.equal(consoleErrorCount, 0, `apps screen must not log console errors: ${consoleErrors.join('; ')}`)
+  await page.locator('.screen-footer .footer-action').click()
+  await page.waitForSelector('[data-app-removal-step="pending"]')
+  await page.getByRole('button', { name: 'run demo removal' }).click()
+  await page.waitForSelector('[data-app-removal-step="skipped"]')
+  const appRemovalSteps = await page.locator('[data-app-removal-step="skipped"]').count()
+  const appRemovalStatus = await page.locator('[data-app-removal-step="skipped"]').getAttribute('data-app-removal-step')
+  const appRemovalMessage = await page.locator('[data-app-removal-step="skipped"]').innerText()
+  assert.equal(appRemovalSteps, 1)
+  assert.equal(appRemovalStatus, 'skipped')
+  assert.match(appRemovalMessage, /demo mode, nothing is removed/)
+  await page.getByRole('button', { name: 'close' }).click()
+  await page.getByRole('tab', { name: 'clean' }).click()
 
   const failingPage = await browser.newPage()
   await failingPage.addInitScript(() => {
@@ -266,6 +346,8 @@ try {
   })
   await productionErrorPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await productionErrorPage.waitForSelector('[data-clean-row]')
+  const productionTabs = await productionErrorPage.getByRole('tab').allTextContents()
+  assert.deepEqual(productionTabs, ['clean'], 'apps must remain hidden without a production inventory API')
   await productionErrorPage.locator('[data-clean-row]').first().locator('.row-copy').click()
   await productionErrorPage.locator('.footer-action').click()
   await productionErrorPage.waitForSelector('[data-cleanup-preview]')
@@ -282,12 +364,18 @@ try {
     consoleErrorCount,
     bodyTextLength,
     layoutGate,
+    appsGate,
+    lastUsedSortOrder,
+    appRemovalSteps,
+    appRemovalStatus,
+    appRemovalMessage,
     startupErrorCard,
     demoProgress,
     duplicateDescriptionRows: liveRows,
     cleanupPlanHash: cleanupCall.planHash,
     cleanupProgressCount: await liveScanPage.locator('[data-cleanup-step]').count(),
     executionError,
+    productionTabs,
     duplicateDescriptionErrorCount: liveScanErrors
   }, null, 2))
   await liveScanPage.close()

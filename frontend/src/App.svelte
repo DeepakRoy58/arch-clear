@@ -2,11 +2,12 @@
   import { onDestroy, onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
   import CleanScreen from './screens/Clean.svelte'
+  import AppsScreen from './screens/Apps.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
 
-  const primaryTabs = ['clean']
+  let primaryTabs = ['clean']
 
   const fixtureItems = [
     { path: '/fixture/cache/pacman', name: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
@@ -63,9 +64,13 @@
   let items = fixtureItems
   let service = null
   let demoMode = false
+  $: primaryTabs = demoMode ? ['clean', 'apps'] : ['clean']
   let activeTab = 'clean'
+  let selectedApps = []
   let startupError = ''
   let confirmOpen = false
+  let appsConfirmOpen = false
+  let appsRemovalComplete = false
   let cleanupBusy = false
   let cleanupError = ''
   let cleanupPreview = null
@@ -79,6 +84,7 @@
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: totalSize = items.reduce((total, item) => total + item.size, 0)
+  $: if (!demoMode && activeTab === 'apps') activeTab = 'clean'
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
@@ -88,6 +94,17 @@
 
   function selectUtility(tab) {
     activeTab = activeTab === tab ? 'clean' : tab
+  }
+
+  function requestAppRemoval() {
+    if (!demoMode || !selectedApps.length) return
+    appsConfirmOpen = true
+    appsRemovalComplete = false
+  }
+
+  function completeDemoAppRemoval() {
+    if (!demoMode) return
+    appsRemovalComplete = true
   }
 
   function handleStartupError(event) {
@@ -201,7 +218,9 @@
         <span class="window-dot maximize"></span>
       </div>
 
-      <NavPill {demoMode} {activeTab} tabs={primaryTabs} onSelect={(tab) => (activeTab = tab)} />
+      <NavPill {demoMode} {activeTab} tabs={primaryTabs} onSelect={(tab) => {
+        if (primaryTabs.includes(tab)) activeTab = tab
+      }} />
 
       <div class="header-actions">
         <button
@@ -234,6 +253,8 @@
     <main class="app-main" data-main-content>
       {#if activeTab === 'clean'}
         <CleanScreen {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} />
+      {:else if activeTab === 'apps' && demoMode}
+        <AppsScreen bind:selectedApps />
       {:else if activeTab === 'history'}
         <History />
       {:else}
@@ -247,6 +268,20 @@
         <button class="footer-action" disabled={!selectedItems.length || !service} on:click={requestCleanup}>
           clean up · {displaySize(selectedSize)}
         </button>
+      </footer>
+    {:else if activeTab === 'apps' && demoMode}
+      <footer class="screen-footer">
+        <div class="app-footer-selection">
+          {#each selectedApps.slice(0, 3) as appId}
+            <span class="mini-app-icon" aria-label={appId}>{appId.slice(0, 1)}</span>
+          {/each}
+          <span>{selectedApps.length} selected</span>
+        </div>
+        <button
+          class="footer-action"
+          disabled={!selectedApps.length || !demoMode}
+          on:click={requestAppRemoval}
+        >remove {selectedApps.length}</button>
       </footer>
     {/if}
 
@@ -298,6 +333,33 @@
                 on:click={confirmCleanup}
               >{cleanupRunning ? 'running…' : cleanupResult?.Finished ? 'finished' : demoMode ? 'run demo cleanup' : 'confirm cleanup'}</button>
             {/if}
+          </div>
+        </dialog>
+      </div>
+    {/if}
+
+    {#if appsConfirmOpen}
+      <div class="dialog-backdrop">
+        <dialog open class="confirm-card" aria-modal="true" aria-labelledby="apps-confirm-title">
+          <p class="dialog-label">review app removal</p>
+          <h2 id="apps-confirm-title">Selected applications</h2>
+          <p class="demo-notice">demo mode, nothing is removed</p>
+          <ol class="cleanup-progress" aria-label="app removal steps">
+            {#each selectedApps as appId, index (appId)}
+              <li data-app-removal-step={appsRemovalComplete ? 'skipped' : 'pending'} role="status">
+                <strong>{appsRemovalComplete ? 'skipped' : 'ready'}</strong>
+                <span>step {index + 1} of {selectedApps.length} · {appId}</span>
+                <small>{appsRemovalComplete ? 'demo mode, nothing is removed' : 'awaiting confirmation'}</small>
+              </li>
+            {/each}
+          </ol>
+          <div class="dialog-actions">
+            <button class="dialog-close" on:click={() => (appsConfirmOpen = false)}>close</button>
+            <button
+              class="dialog-run"
+              disabled={appsRemovalComplete || !demoMode}
+              on:click={completeDemoAppRemoval}
+            >{appsRemovalComplete ? 'finished' : 'run demo removal'}</button>
           </div>
         </dialog>
       </div>
@@ -666,6 +728,26 @@
   .selection-count {
     color: var(--ink-text-dim);
     font: 12px var(--font-mono);
+  }
+
+  .app-footer-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-mono);
+  }
+
+  .mini-app-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 6px;
+    background: var(--ink-card-raised);
+    color: var(--screen-accent);
+    font-size: 11px;
   }
 
   .screen-footer .footer-action {
