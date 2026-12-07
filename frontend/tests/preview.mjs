@@ -85,6 +85,16 @@ try {
   await firstRow.locator('.row-copy').click()
   assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'clicking row content must select it')
   assert.match(await page.locator('.footer-action').innerText(), /review 1/)
+  await page.locator('.footer-action').click()
+  await page.waitForSelector('[data-cleanup-preview]')
+  assert.equal(await page.locator('[data-cleanup-preview] li').count(), 1)
+  await page.getByLabel('I have reviewed these items.').check()
+  await page.getByRole('button', { name: 'run demo cleanup' }).click()
+  await page.waitForSelector('[data-cleanup-step="skipped"]')
+  const demoProgress = await page.locator('[data-cleanup-step]').innerText()
+  assert.match(demoProgress, /demo mode, nothing is removed/)
+  assert.equal(await page.locator('[data-cleanup-step]').count(), 1)
+  await page.getByRole('button', { name: 'close' }).click()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
   await page.waitForSelector('[data-directory-row]')
@@ -106,7 +116,14 @@ try {
 
   const liveScanPage = await browser.newPage()
   await liveScanPage.addInitScript(() => {
-    window.runtime = {}
+    window.__cleanupProgressHandler = null
+    window.__cleanupCall = null
+    window.runtime = {
+      EventsOn: (name, callback) => {
+        if (name === 'cleanup-progress') window.__cleanupProgressHandler = callback
+        return () => (window.__cleanupProgressHandler = null)
+      }
+    }
     window.go = {
       api: {
         Service: {
@@ -127,7 +144,29 @@ try {
               Size: 2048,
               Tier: 1
             }
-          ]
+          ],
+          PreviewCleanup: async (paths) => ({
+            PlanHash: 'fixture-plan-hash',
+            Items: paths.map((path) => ({
+              Path: path,
+              Description: 'package cache archive',
+              Reason: 'review package cache archive',
+              Size: 1024,
+              Tier: 1
+            })),
+            TotalSize: paths.length * 1024
+          }),
+          ExecuteCleanup: async (paths, planHash) => {
+            window.__cleanupCall = { paths, planHash }
+            const step = {
+              Index: 1,
+              Total: paths.length,
+              Status: 'skipped',
+              Message: 'demo mode, nothing is removed'
+            }
+            window.__cleanupProgressHandler?.(step)
+            return { PlanHash: 'fixture-plan-hash', Finished: true, Steps: [step] }
+          }
         }
       }
     }
@@ -143,6 +182,16 @@ try {
   const liveRowNames = await liveScanPage.locator('.row-copy strong').allTextContents()
   assert.equal(liveRows, 2, 'distinct paths with the same description must remain separate rows')
   assert.deepEqual(liveRowNames, ['first.pkg.tar.zst', 'second.pkg.tar.zst'])
+  await liveScanPage.locator('[data-clean-row]').first().locator('.row-copy').click()
+  await liveScanPage.locator('.footer-action').click()
+  await liveScanPage.waitForSelector('[data-cleanup-preview]')
+  await liveScanPage.getByLabel('I have reviewed these items.').check()
+  await liveScanPage.getByRole('button', { name: 'run demo cleanup' }).click()
+  await liveScanPage.waitForSelector('[data-cleanup-step="skipped"]')
+  const cleanupCall = await liveScanPage.evaluate(() => window.__cleanupCall)
+  assert.deepEqual(cleanupCall.paths, ['/var/cache/pacman/pkg/first.pkg.tar.zst'])
+  assert.equal(cleanupCall.planHash, 'fixture-plan-hash', 'execution must use the reviewed plan hash')
+  assert.equal(await liveScanPage.locator('[data-cleanup-step]').count(), 1, 'progress event and result must not duplicate a step')
   assert.equal(liveScanErrors, 0, 'real scan fixture must not trigger Svelte errors')
 
   console.log(JSON.stringify({
@@ -155,7 +204,10 @@ try {
     analysisEntryCount,
     topAnalysisEntry: topAnalysisEntry.split('\n')[0],
     startupErrorCard,
+    demoProgress,
     duplicateDescriptionRows: liveRows,
+    cleanupPlanHash: cleanupCall.planHash,
+    cleanupProgressCount: await liveScanPage.locator('[data-cleanup-step]').count(),
     duplicateDescriptionErrorCount: liveScanErrors
   }, null, 2))
   await liveScanPage.close()
