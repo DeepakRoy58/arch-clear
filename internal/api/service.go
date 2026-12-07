@@ -16,8 +16,10 @@ import (
 
 // Service exposes read-only scan data and startup signals to the Wails frontend.
 type Service struct {
-	logStage  func(string)
-	scanItems func() ([]plan.Item, error)
+	logStage     func(string)
+	scanItems    func() ([]plan.Item, error)
+	executor     func() run.Executor
+	emitProgress func(run.Progress)
 }
 
 // CleanupPreview is a fresh, validated selection awaiting explicit confirmation.
@@ -27,9 +29,29 @@ type CleanupPreview struct {
 	TotalSize int64
 }
 
+// CleanupResult reports completion and path-free progress for the reviewed plan.
+type CleanupResult struct {
+	PlanHash string
+	Finished bool
+	Steps    []run.Progress
+}
+
 // NewService creates the API service.
 func NewService(logStage func(string)) *Service {
-	return &Service{logStage: logStage}
+	return &Service{
+		logStage: logStage,
+		executor: func() run.Executor {
+			if run.IsDemoMode() {
+				return run.NewDemoPlanExecutor()
+			}
+			return run.NewPlanExecutor()
+		},
+	}
+}
+
+// SetProgressEmitter connects cleanup progress to the application runtime.
+func (s *Service) SetProgressEmitter(emit func(run.Progress)) {
+	s.emitProgress = emit
 }
 
 // DemoMode reports whether destructive operations are disabled for this process.
@@ -104,6 +126,33 @@ func (s *Service) PreviewCleanup(paths []string) (CleanupPreview, error) {
 		return CleanupPreview{}, fmt.Errorf("hash cleanup preview: %w", err)
 	}
 	return CleanupPreview{Items: p.Items, PlanHash: hash, TotalSize: p.TotalSize}, nil
+}
+
+// ExecuteCleanup revalidates the preview hash before handing its plan to the executor.
+func (s *Service) ExecuteCleanup(paths []string, expectedHash string) (CleanupResult, error) {
+	p, err := s.selectedPlan(paths)
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	hash, err := p.Hash()
+	if err != nil {
+		return CleanupResult{}, fmt.Errorf("hash cleanup plan: %w", err)
+	}
+	if hash != expectedHash {
+		return CleanupResult{}, errors.New("cleanup plan changed; review it again")
+	}
+	result := CleanupResult{PlanHash: hash, Steps: make([]run.Progress, 0, len(p.Items))}
+	err = s.executor().ExecutePlanWithProgress(p, func(step run.Progress) {
+		result.Steps = append(result.Steps, step)
+		if s.emitProgress != nil {
+			s.emitProgress(step)
+		}
+	})
+	if err != nil {
+		return result, fmt.Errorf("execute cleanup plan: %w", err)
+	}
+	result.Finished = true
+	return result, nil
 }
 
 func (s *Service) selectedPlan(paths []string) (*plan.Plan, error) {

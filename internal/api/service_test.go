@@ -1,11 +1,13 @@
 package api
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"arch-clear/internal/plan"
+	"arch-clear/internal/run"
 )
 
 func TestScanWithoutHomeDoesNotLogScanStarted(t *testing.T) {
@@ -85,5 +87,33 @@ func TestPreviewCleanupHashesOnlyFreshSelectedItems(t *testing.T) {
 	}
 	if _, err := service.PreviewCleanup([]string{"/stale/item"}); err == nil {
 		t.Fatal("PreviewCleanup() accepted an item missing from the fresh scan")
+	}
+}
+
+func TestExecuteCleanupDoesNotRemoveItemsOutsideDemoMode(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+	path := filepath.Join(t.TempDir(), "keep-me")
+	if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := plan.Item{Path: path, Size: 7, Tier: 0, Reason: "fixture"}
+	service := NewService(nil)
+	service.scanItems = func() ([]plan.Item, error) { return []plan.Item{item}, nil }
+	preview, err := service.PreviewCleanup([]string{path})
+	if err != nil {
+		t.Fatalf("PreviewCleanup() error = %v", err)
+	}
+
+	result, err := service.ExecuteCleanup([]string{path}, preview.PlanHash)
+	if !errors.Is(err, run.ErrProductionExecutorDisabled) {
+		t.Fatalf("ExecuteCleanup() error = %v, want disabled executor error", err)
+	}
+	if result.Finished {
+		t.Fatal("disabled production execution reported completion")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("production execution changed the fixture: %v", err)
 	}
 }
