@@ -1,8 +1,12 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
-  import Analyze from './screens/Analyze.svelte'
+  import CleanScreen from './screens/Clean.svelte'
+  import History from './screens/History.svelte'
+  import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
+
+  const primaryTabs = ['clean']
 
   const fixtureItems = [
     { path: '/fixture/cache/pacman', name: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
@@ -72,20 +76,18 @@
   let selectedPaths = []
   let stopProgressListener = null
 
-  $: groups = [
-    { title: 'safe to clear', tier: 0, items: items.filter((item) => item.tier === 0) },
-    { title: 'review first', tier: 1, items: items.filter((item) => item.tier === 1) },
-    { title: 'higher risk', tier: 2, items: items.filter((item) => item.tier === 2) }
-  ]
-  $: totalRows = items.length
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
-  $: reclaimableParts = displaySize(items.reduce((total, item) => total + item.size, 0)).split(' ')
+  $: totalSize = items.reduce((total, item) => total + item.size, 0)
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
       ? selectedPaths.filter((selectedPath) => selectedPath !== path)
       : [...selectedPaths, path]
+  }
+
+  function selectUtility(tab) {
+    activeTab = activeTab === tab ? 'clean' : tab
   }
 
   function handleStartupError(event) {
@@ -174,98 +176,84 @@
 
 <svelte:head>
   <title>arch-clear</title>
-  <meta name="description" content="A light and fast cleaner for Arch Linux.">
+  <meta name="color-scheme" content="dark">
 </svelte:head>
 
 {#if startupError}
-  <main class="startup-error" role="alert">
-    <p class="eyebrow">startup stopped</p>
+  <main class="app-error" role="alert">
     <h1>arch-clear could not start</h1>
     <pre>{startupError}</pre>
   </main>
 {:else}
-  <div class="window-shell">
-    <header class="titlebar">
-      <span class="window-mark" aria-hidden="true"></span>
-      <span class="window-title">arch-clear</span>
-      <span class="window-caption">a quiet look at what can go</span>
+  <div class="app-window" data-screen={activeTab}>
+    <div class="screen-tints" aria-hidden="true">
+      <div class="screen-tint clean" class:active={activeTab === 'clean'}></div>
+      <div class="screen-tint apps" class:active={activeTab === 'apps'}></div>
+      <div class="screen-tint status" class:active={activeTab === 'status'}></div>
+      <div class="screen-tint analyze" class:active={activeTab === 'analyze'}></div>
+      <div class="screen-tint packages" class:active={activeTab === 'packages'}></div>
+      <div class="screen-tint utility" class:active={activeTab === 'history' || activeTab === 'settings'}></div>
+    </div>
+    <header class="top-chrome">
+      <div class="window-controls" aria-label="window controls">
+        <span class="window-dot close"></span>
+        <span class="window-dot minimize"></span>
+        <span class="window-dot maximize"></span>
+      </div>
+
+      <NavPill {demoMode} {activeTab} tabs={primaryTabs} onSelect={(tab) => (activeTab = tab)} />
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class:active={activeTab === 'history'}
+          aria-label="history"
+          title="history"
+          on:click={() => selectUtility('history')}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8"></circle>
+            <path d="M12 7v5l3 2"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class:active={activeTab === 'settings'}
+          aria-label="settings"
+          title="settings"
+          on:click={() => selectUtility('settings')}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19 13.5v-3l-2-.7a6 6 0 0 0-.7-1.6l.9-1.9-2.1-2.1-1.9.9a6 6 0 0 0-1.6-.7L11 2.5h-3l-.7 1.9a6 6 0 0 0-1.6.7l-1.9-.9-2.1 2.1.9 1.9a6 6 0 0 0-.7 1.6L0 10.5v3l1.9.7a6 6 0 0 0 .7 1.6l-.9 1.9 2.1 2.1 1.9-.9a6 6 0 0 0 1.6.7l.7 1.9h3l.7-1.9a6 6 0 0 0 1.6-.7l1.9.9 2.1-2.1-.9-1.9a6 6 0 0 0 .7-1.6z" transform="translate(2 1) scale(.83)"></path>
+          </svg>
+        </button>
+      </div>
     </header>
 
-    <NavPill {demoMode} {activeTab} onSelect={(tab) => (activeTab = tab)} />
-
-    <main class="screen" class:clean-screen={activeTab === 'clean'}>
+    <main class="app-main" data-main-content>
       {#if activeTab === 'clean'}
-        <section class="clean-content" aria-labelledby="clean-heading">
-          <div class="screen-heading">
-            <div>
-              <p class="eyebrow">read only scan</p>
-              <h1 id="clean-heading">A little room to breathe.</h1>
-            </div>
-            <span class="scan-state"><span></span> scan ready</span>
-          </div>
-
-          <section class="reclaim-card" aria-label="reclaimable space">
-            <p>reclaimable</p>
-            <strong>{reclaimableParts[0]} <span>{reclaimableParts[1]}</span></strong>
-            <span class="reclaim-note">{totalRows} items found · nothing has been changed</span>
-          </section>
-
-          <div class="groups">
-            {#each groups as group (group.tier)}
-              {#if group.items.length}
-                <section class="item-group" aria-labelledby={`group-${group.tier}`}>
-                  <div class="group-heading">
-                    <h2 id={`group-${group.tier}`}>{group.title}</h2>
-                    <span>{group.items.length} {group.items.length === 1 ? 'item' : 'items'}</span>
-                  </div>
-                  <div class="item-list" role="list">
-                    {#each group.items as item (item.path)}
-                      <label class="clean-row" class:selected={selectedPaths.includes(item.path)} data-clean-row role="listitem">
-                        <input
-                          class="selection-input"
-                          type="checkbox"
-                          aria-label={`Select ${item.name || item.path}`}
-                          checked={selectedPaths.includes(item.path)}
-                          on:change={() => toggleSelection(item.path)}
-                        />
-                        <span class="row-indicator" aria-hidden="true"></span>
-                        <div class="row-copy">
-                          <strong>{item.name || item.path}</strong>
-                          <span>{item.reason}</span>
-                        </div>
-                        <span class="row-size">{displaySize(item.size)}</span>
-                      </label>
-                    {/each}
-                  </div>
-                </section>
-              {/if}
-            {/each}
-          </div>
-        </section>
-      {:else if activeTab === 'analyze'}
-        <Analyze />
+        <CleanScreen {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} />
+      {:else if activeTab === 'history'}
+        <History />
       {:else}
-        <section class="other-screen">
-          <p class="eyebrow">arch-clear</p>
-          <h1>{activeTab}</h1>
-          <p>This view is ready for its next scan.</p>
-        </section>
+        <Settings />
       {/if}
     </main>
 
-    <footer class="screen-footer">
-      <span>scan results are read only</span>
-      {#if activeTab === 'clean'}
+    {#if activeTab === 'clean'}
+      <footer class="screen-footer">
+        <span class="selection-count">{selectedPaths.length} selected</span>
         <button class="footer-action" disabled={!selectedItems.length || !service} on:click={requestCleanup}>
-          {selectedItems.length ? `review ${selectedItems.length} · ${displaySize(selectedSize)}` : 'select items to review'}
+          clean up · {displaySize(selectedSize)}
         </button>
-      {/if}
-    </footer>
+      </footer>
+    {/if}
 
     {#if confirmOpen}
       <div class="dialog-backdrop">
         <dialog open class="confirm-card" aria-modal="true" aria-labelledby="confirm-title">
-          <p class="eyebrow">review selected items</p>
+          <p class="dialog-label">review selected items</p>
           <h2 id="confirm-title">Nothing changes without your confirmation.</h2>
           {#if cleanupBusy}
             <p role="status">Refreshing the selected items…</p>
@@ -333,64 +321,6 @@
     font: inherit;
   }
 
-  .window-shell {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    background: linear-gradient(160deg, var(--tint-clean-top), var(--tint-clean-bottom) 74%);
-  }
-
-  .titlebar {
-    height: 40px;
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    padding: 0 var(--space-24);
-    border-bottom: 1px solid var(--ink-hairline);
-    color: var(--ink-text-dim);
-    font-size: 12px;
-    letter-spacing: var(--font-letter-spacing);
-    --wails-draggable: drag;
-  }
-
-  .window-mark {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--tint-clean-accent);
-  }
-
-  .window-title {
-    color: var(--ink-text);
-    font-family: var(--font-mono);
-  }
-
-  .window-caption {
-    margin-left: auto;
-  }
-
-  .screen {
-    width: min(100% - var(--space-48), 960px);
-    margin: 0 auto;
-    flex: 1;
-    padding: var(--space-24) 0 var(--space-32);
-  }
-
-  .screen-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
-    margin-bottom: var(--space-24);
-  }
-
-  .eyebrow {
-    margin: 0 0 var(--space-8);
-    color: var(--ink-text-dim);
-    font-size: 12px;
-    letter-spacing: var(--font-letter-spacing);
-    text-transform: uppercase;
-  }
-
   h1,
   h2,
   p {
@@ -402,155 +332,6 @@
     font-size: 26px;
     font-weight: 500;
     letter-spacing: -0.02em;
-  }
-
-  .scan-state {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-8);
-    color: var(--ink-text-dim);
-    font-size: 13px;
-  }
-
-  .scan-state span {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ok);
-  }
-
-  .reclaim-card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    margin-bottom: var(--space-24);
-    padding: var(--space-24) var(--space-32);
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
-    background: var(--ink-card);
-  }
-
-  .reclaim-card p,
-  .reclaim-note {
-    margin: 0;
-    color: var(--ink-text-dim);
-    font-size: 13px;
-  }
-
-  .reclaim-card strong {
-    margin: var(--space-8) 0;
-    font-family: var(--font-mono);
-    font-size: 56px;
-    font-weight: 400;
-    letter-spacing: -0.06em;
-    line-height: 1.1;
-  }
-
-  .reclaim-card strong span {
-    color: var(--tint-clean-accent);
-    font-size: 22px;
-    letter-spacing: 0;
-  }
-
-  .groups {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-16);
-  }
-
-  .item-group {
-    min-width: 0;
-  }
-
-  .group-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: var(--space-8);
-  }
-
-  .group-heading h2 {
-    margin: 0;
-    color: var(--ink-text-dim);
-    font-size: 13px;
-    font-weight: 500;
-  }
-
-  .group-heading > span {
-    color: var(--ink-text-faint);
-    font-size: 12px;
-  }
-
-  .item-list {
-    display: grid;
-    gap: var(--space-8);
-  }
-
-  .clean-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    min-height: 56px;
-    padding: var(--space-8) var(--space-12);
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-row-hover);
-    background: var(--ink-card);
-    cursor: pointer;
-    transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
-  }
-
-  .clean-row:hover,
-  .clean-row:focus-within {
-    border-color: var(--tint-clean-accent);
-    background: var(--ink-card-raised);
-  }
-
-  .clean-row.selected {
-    border-color: var(--tint-clean-accent);
-  }
-
-  .selection-input {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
-    margin: 0;
-    accent-color: var(--tint-clean-accent);
-    cursor: pointer;
-  }
-
-  .row-indicator {
-    width: 10px;
-    height: 10px;
-    flex: 0 0 auto;
-    border: 2px solid var(--tint-clean-accent);
-    border-radius: 50%;
-  }
-
-  .row-copy {
-    display: grid;
-    flex: 1;
-    gap: var(--space-4);
-    min-width: 0;
-  }
-
-  .row-copy strong {
-    overflow: hidden;
-    color: var(--ink-text);
-    font-size: 13px;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .row-copy span,
-  .row-size {
-    color: var(--ink-text-dim);
-    font-size: 12px;
-  }
-
-  .row-size {
-    flex: 0 0 auto;
-    font-family: var(--font-mono);
   }
 
   .screen-footer {
@@ -588,29 +369,6 @@
   .dialog-run:disabled {
     cursor: not-allowed;
     opacity: 0.6;
-  }
-
-  .startup-error {
-    width: min(100% - var(--space-48), 680px);
-    margin: 10vh auto;
-    padding: var(--space-32);
-    border: 1px solid var(--tier-risk);
-    border-radius: var(--radius-card);
-    background: var(--tint-history-settings-top);
-  }
-
-  .startup-error pre {
-    overflow-wrap: anywhere;
-    color: var(--ink-text-dim);
-    white-space: pre-wrap;
-  }
-
-  .other-screen {
-    padding: var(--space-48) 0;
-  }
-
-  .other-screen p:last-child {
-    color: var(--ink-text-dim);
   }
 
   .dialog-backdrop {
@@ -722,31 +480,258 @@
     gap: var(--space-8);
   }
 
-  .startup-error :global(h1) {
-    margin-bottom: var(--space-16);
+  :global(body) {
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app-window {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    min-height: 600px;
+    overflow: hidden;
+    background: var(--tint-clean-bottom);
+    color: var(--ink-text);
+  }
+
+  .app-window[data-screen='clean'] {
+    --screen-accent: var(--tint-clean-accent);
+  }
+
+  .app-window[data-screen='apps'] {
+    --screen-accent: var(--tint-apps-accent);
+  }
+
+  .app-window[data-screen='status'] {
+    --screen-accent: var(--tint-status-accent);
+  }
+
+  .app-window[data-screen='analyze'] {
+    --screen-accent: var(--tint-analyze-accent);
+  }
+
+  .app-window[data-screen='packages'] {
+    --screen-accent: var(--tint-packages-accent);
+  }
+
+  .app-window[data-screen='history'],
+  .app-window[data-screen='settings'] {
+    --screen-accent: var(--tint-history-settings-accent);
+  }
+
+  .screen-tints,
+  .screen-tint {
+    position: absolute;
+    inset: 0;
+  }
+
+  .screen-tints {
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .screen-tint {
+    opacity: 0;
+    transition: opacity var(--motion-tint-crossfade) var(--easing);
+  }
+
+  .screen-tint.active {
+    opacity: 1;
+  }
+
+  .screen-tint.clean {
+    background: linear-gradient(160deg, var(--tint-clean-top), var(--tint-clean-bottom) 74%);
+  }
+
+  .screen-tint.apps {
+    background: linear-gradient(160deg, var(--tint-apps-top), var(--tint-apps-bottom) 74%);
+  }
+
+  .screen-tint.status {
+    background: linear-gradient(160deg, var(--tint-status-top), var(--tint-status-bottom) 74%);
+  }
+
+  .screen-tint.analyze {
+    background: linear-gradient(160deg, var(--tint-analyze-top), var(--tint-analyze-bottom) 74%);
+  }
+
+  .screen-tint.packages {
+    background: linear-gradient(160deg, var(--tint-packages-top), var(--tint-packages-bottom) 74%);
+  }
+
+  .screen-tint.utility {
+    background: linear-gradient(160deg, var(--tint-history-settings-top), var(--tint-history-settings-bottom) 74%);
+  }
+
+  .top-chrome {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 80px;
+    --wails-draggable: drag;
+  }
+
+  .window-controls {
+    position: absolute;
+    top: 50%;
+    left: 32px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transform: translateY(-50%);
+  }
+
+  .window-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+  }
+
+  .window-dot.close {
+    background: var(--window-dot-close);
+  }
+
+  .window-dot.minimize {
+    background: var(--window-dot-minimize);
+  }
+
+  .window-dot.maximize {
+    background: var(--window-dot-maximize);
+  }
+
+  .header-actions {
+    position: absolute;
+    top: 50%;
+    right: 32px;
+    display: flex;
+    gap: 8px;
+    transform: translateY(-50%);
+    --wails-draggable: no-drag;
+  }
+
+  .header-actions button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 50%;
+    background: var(--ink-card);
+    color: var(--ink-text-dim);
+    cursor: pointer;
+  }
+
+  .header-actions button.active,
+  .header-actions button:hover {
+    border-color: var(--screen-accent);
+    color: var(--ink-text);
+  }
+
+  .header-actions svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
+  }
+
+  .app-main {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow: auto;
+    padding: 0 32px 16px;
+  }
+
+  .screen-footer {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 72px;
+    min-height: 72px;
+    padding: 8px 32px;
+    border-top: 1px solid var(--ink-hairline);
+    color: var(--ink-text-dim);
+  }
+
+  .selection-count {
+    color: var(--ink-text-dim);
+    font: 12px var(--font-mono);
+  }
+
+  .screen-footer .footer-action {
+    min-width: 250px;
+    min-height: 52px;
+    padding: 0 24px;
+    background: var(--pill-white);
+    color: var(--pill-text);
+    font: 13px var(--font-mono);
+    text-transform: lowercase;
+  }
+
+  .screen-footer .footer-action:disabled {
+    opacity: 1;
+  }
+
+  .app-error {
+    width: min(calc(100% - 64px), 720px);
+    margin: 12vh auto 0;
+    padding: 32px;
+    border: 1px solid var(--tier-risk);
+    border-radius: var(--radius-card);
+    background: var(--tint-history-settings-top);
+    color: var(--ink-text);
+  }
+
+  .app-error h1 {
+    margin-bottom: 12px;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .app-error pre {
+    overflow-wrap: anywhere;
+    color: var(--ink-text-dim);
+    white-space: pre-wrap;
+  }
+
+  .dialog-label {
+    margin: 0 0 var(--space-8);
+    color: var(--ink-text-dim);
+    font: 12px var(--font-mono);
+    text-transform: lowercase;
+  }
+
+  .dialog-backdrop {
+    z-index: 20;
   }
 
   @media (max-width: 760px) {
-    .screen {
-      width: calc(100% - var(--space-24));
+    .window-controls {
+      left: 12px;
     }
 
-    .groups {
-      grid-template-columns: 1fr;
+    .header-actions {
+      right: 12px;
     }
 
-    .screen-heading {
-      align-items: flex-start;
-      gap: var(--space-12);
-      flex-direction: column;
+    .app-main {
+      padding-right: 16px;
+      padding-left: 16px;
     }
 
-    .reclaim-card {
-      padding: var(--space-16);
-    }
-
-    .reclaim-card strong {
-      font-size: 48px;
+    .screen-footer {
+      padding-right: 16px;
+      padding-left: 16px;
     }
   }
 </style>

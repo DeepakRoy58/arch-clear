@@ -41,7 +41,10 @@ try {
   const launchOptions = { headless: true }
   if (existsSync('/usr/bin/chromium')) launchOptions.executablePath = '/usr/bin/chromium'
   browser = await chromium.launch(launchOptions)
-  const page = await browser.newPage()
+  const page = await browser.newPage({
+    viewport: { width: 1180, height: 760 },
+    deviceScaleFactor: 1
+  })
   let consoleErrorCount = 0
   const consoleErrors = []
   page.on('console', (message) => {
@@ -71,10 +74,50 @@ try {
   const footerButton = (await page.locator('.footer-action').innerText()).trim()
   const bodyTextLength = await page.locator('body').innerText().then((text) => text.length)
 
-  assert.deepEqual(tabs, ['clean', 'packages', 'apps', 'analyze', 'status'])
+  const layoutGate = await page.evaluate(() => {
+    const root = document.querySelector('.app-window')
+    const nav = document.querySelector('.nav-pill')
+    const main = document.querySelector('[data-main-content]')
+    const footer = document.querySelector('.footer-action')
+    const sections = [...document.querySelectorAll('[data-clean-section]')]
+      .map((section) => section.getAttribute('data-clean-section'))
+    const currentScreen = root.dataset.screen
+    const accents = ['clean', 'apps', 'status', 'analyze', 'packages'].map((screen) => {
+      root.dataset.screen = screen
+      return getComputedStyle(root).getPropertyValue('--screen-accent').trim()
+    })
+    root.dataset.screen = currentScreen
+    const navBounds = nav.getBoundingClientRect()
+    const mainBounds = main.getBoundingClientRect()
+    const footerBounds = footer.getBoundingClientRect()
+    const text = document.body.innerText.toLowerCase()
+
+    return {
+      navCenterDelta: Math.abs(navBounds.x + navBounds.width / 2 - innerWidth / 2),
+      mainWidth: mainBounds.width,
+      sectionOrder: sections,
+      distinctAccentCount: new Set(accents).size,
+      footerWidth: footerBounds.width,
+      footerHeight: footerBounds.height,
+      noPlaceholder: !text.includes('ready for its next scan')
+    }
+  })
+  const layoutGatePassed =
+    layoutGate.navCenterDelta <= 2 &&
+    layoutGate.mainWidth >= 1180 - 64 &&
+    layoutGate.sectionOrder.join(',') === 'safe,review,risk' &&
+    layoutGate.distinctAccentCount === 5 &&
+    layoutGate.footerWidth >= 250 &&
+    layoutGate.footerHeight >= 52 &&
+    layoutGate.noPlaceholder
+  console.log(`clean layout gate: ${layoutGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(layoutGate)}`)
+  console.log('clean visual differences: no dedicated clean mockup in .agent/refs; the fixture has an empty risk tier.')
+  assert.ok(layoutGatePassed, 'clean layout gate must pass before the screen is committed')
+  assert.deepEqual(tabs, ['clean'], 'unbuilt primary tabs must stay hidden')
   assert.ok(rowCount > 0, 'clean screen must contain rows')
-  assert.ok(footerButton.length > 0, 'footer action must have visible text')
+  assert.match(footerButton, /^clean up · /, 'footer action must show the cleanup label and size')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
+  await page.screenshot({ path: '/tmp/arch-clear-clean.png' })
 
   const firstRow = page.locator('[data-clean-row]').first()
   const initialRowColor = await firstRow.evaluate((row) => getComputedStyle(row).backgroundColor)
@@ -82,9 +125,13 @@ try {
   await page.waitForFunction((color) => getComputedStyle(document.querySelector('[data-clean-row]')).backgroundColor !== color, initialRowColor)
   const hoveredRowColor = await firstRow.evaluate((row) => getComputedStyle(row).backgroundColor)
   assert.notEqual(hoveredRowColor, initialRowColor, 'clean row must have a visible hover state')
+  const pathToggle = page.getByRole('button', { name: /show path for/i }).first()
+  await pathToggle.click()
+  assert.equal(await page.locator('.child-paths code').count(), 1, 'clean rows must expand to show their path')
+  await page.getByRole('button', { name: /hide path for/i }).first().click()
   await firstRow.locator('.row-copy').click()
   assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'clicking row content must select it')
-  assert.match(await page.locator('.footer-action').innerText(), /review 1/)
+  assert.match(await page.locator('.footer-action').innerText(), /^clean up · 8\.2 gib$/)
   await page.locator('.footer-action').click()
   await page.waitForSelector('[data-cleanup-preview]')
   assert.equal(await page.locator('[data-cleanup-preview] li').count(), 1)
@@ -99,22 +146,13 @@ try {
   assert.equal(await page.getByRole('button', { name: 'finished' }).count(), 1)
   await page.getByRole('button', { name: 'close' }).click()
 
-  await page.getByRole('tab', { name: 'analyze' }).click()
-  await page.waitForSelector('[data-directory-row]')
-  const analysisHeading = await page.locator('#analysis-heading').innerText()
-  const analysisEntryCount = await page.locator('[data-directory-row]').count()
-  const topAnalysisEntry = await page.locator('[data-directory-row]').first().innerText()
-  assert.equal(analysisHeading, 'Where your space lives.')
-  assert.ok(analysisEntryCount > 0, 'disk analysis must show home-folder entries')
-  assert.match(topAnalysisEntry, /\.cache/)
-
   const failingPage = await browser.newPage()
   await failingPage.addInitScript(() => {
     window.runtime = {}
   })
   await failingPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
-  await failingPage.waitForSelector('.startup-error')
-  const startupErrorCard = await failingPage.locator('.startup-error').innerText()
+  await failingPage.waitForSelector('.app-error')
+  const startupErrorCard = await failingPage.locator('.app-error').innerText()
   assert.match(startupErrorCard, /The Wails backend API is unavailable\./)
 
   const liveScanPage = await browser.newPage()
@@ -243,9 +281,7 @@ try {
     footerButton,
     consoleErrorCount,
     bodyTextLength,
-    analysisHeading,
-    analysisEntryCount,
-    topAnalysisEntry: topAnalysisEntry.split('\n')[0],
+    layoutGate,
     startupErrorCard,
     demoProgress,
     duplicateDescriptionRows: liveRows,

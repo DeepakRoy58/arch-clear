@@ -15,6 +15,9 @@
   --nav-active-background: #F3F4F6;
   --checkbox-accent: #8DB4E6;
   --pure-white: #FFF;
+  --window-dot-close: #FF5F57;
+  --window-dot-minimize: #FEBC2E;
+  --window-dot-maximize: #28C840;
 
   --tint-clean-top: #17282D;
   --tint-clean-bottom: #101D21;

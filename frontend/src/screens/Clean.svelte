@@ -1,0 +1,309 @@
+<script>
+  import { displaySize } from '../displaySize'
+
+  export let items = []
+  export let selectedPaths = []
+  export let totalSize = 0
+  export let onToggle = () => {}
+
+  const groupDefinitions = [
+    { key: 'safe', title: 'safe', tier: 0 },
+    { key: 'review', title: 'review', tier: 1 },
+    { key: 'risk', title: 'risk', tier: 2 }
+  ]
+
+  let expandedPaths = []
+
+  $: groups = groupDefinitions.map((group) => ({
+    ...group,
+    items: items.filter((item) => item.tier === group.tier)
+  }))
+  $: tierTotals = groupDefinitions.map((group) =>
+    items.filter((item) => item.tier === group.tier)
+      .reduce((total, item) => total + item.size, 0)
+  )
+  $: tierWidths = tierTotals.map((size) =>
+    totalSize > 0 ? `${(size / totalSize) * 100}%` : '33.333%'
+  )
+  $: reclaimableParts = displaySize(totalSize).split(' ')
+
+  function toggleExpanded(path) {
+    expandedPaths = expandedPaths.includes(path)
+      ? expandedPaths.filter((expandedPath) => expandedPath !== path)
+      : [...expandedPaths, path]
+  }
+</script>
+
+<section class="clean-content" aria-label="clean screen" data-clean-screen>
+  <header class="clean-summary">
+    <div class="reclaimable">
+      <p>reclaimable</p>
+      <strong>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
+    </div>
+
+    <div class="tier-bar" role="img" aria-label="safe, review, and risk space">
+      {#each groupDefinitions as group, index}
+        <span class={`tier-segment ${group.key}`} style={`width: ${tierWidths[index]}`}></span>
+      {/each}
+    </div>
+  </header>
+
+  <div class="groups">
+    {#each groups as group (group.key)}
+      <section class="item-group" data-clean-section={group.key} aria-label={group.key}>
+        <header class="group-heading">
+          <h2>{group.title}</h2>
+          <span>{group.items.length}</span>
+        </header>
+
+        <div class="item-list">
+          {#if group.items.length}
+            {#each group.items as item, index (item.path)}
+              <div class="clean-row" class:selected={selectedPaths.includes(item.path)} data-clean-row>
+                <label class="row-main">
+                  <input
+                    class="selection-input"
+                    type="checkbox"
+                    aria-label={`Select ${item.name || item.path}`}
+                    checked={selectedPaths.includes(item.path)}
+                    on:change={() => onToggle(item.path)}
+                  />
+                  <span class="row-copy">
+                    <strong>{item.name || item.path}</strong>
+                    <span>{item.reason}</span>
+                  </span>
+                </label>
+                <span class="row-size">{displaySize(item.size)}</span>
+                <button
+                  type="button"
+                  class="path-toggle"
+                  aria-label={`${expandedPaths.includes(item.path) ? 'Hide' : 'Show'} path for ${item.name || item.path}`}
+                  aria-expanded={expandedPaths.includes(item.path)}
+                  aria-controls={`child-path-${group.key}-${index}`}
+                  on:click={() => toggleExpanded(item.path)}
+                >{expandedPaths.includes(item.path) ? '−' : '+'}</button>
+              </div>
+              {#if expandedPaths.includes(item.path)}
+                <div class="child-paths" id={`child-path-${group.key}-${index}`}>
+                  <span>path</span>
+                  <code>{item.path}</code>
+                </div>
+              {/if}
+            {/each}
+          {:else}
+            <div class="empty-row">no items</div>
+          {/if}
+        </div>
+      </section>
+    {/each}
+  </div>
+</section>
+
+<style>
+  .clean-content {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .clean-summary {
+    display: grid;
+    gap: 12px;
+  }
+
+  .reclaimable p {
+    margin: 0 0 4px;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-mono);
+    text-transform: lowercase;
+  }
+
+  .reclaimable strong {
+    display: block;
+    color: var(--ink-text);
+    font: 400 56px/1 var(--font-mono);
+    letter-spacing: -0.07em;
+  }
+
+  .reclaimable strong span {
+    color: var(--ink-text-dim);
+    font-size: 19px;
+    letter-spacing: 0;
+  }
+
+  .tier-bar {
+    display: flex;
+    overflow: hidden;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--ink-card-raised);
+  }
+
+  .tier-segment {
+    height: 100%;
+    transition: width var(--motion-expand-collapse) var(--easing);
+  }
+
+  .tier-segment.safe {
+    background: var(--tier-safe-accent);
+  }
+
+  .tier-segment.review {
+    background: var(--tier-review);
+  }
+
+  .tier-segment.risk {
+    background: var(--tier-risk);
+  }
+
+  .groups {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .item-group {
+    min-width: 0;
+    padding: 0 16px;
+    overflow: hidden;
+    border: 1px solid var(--ink-hairline);
+    border-radius: var(--radius-card);
+    background: var(--ink-card);
+  }
+
+  .group-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 34px;
+    border-bottom: 1px solid var(--ink-hairline);
+  }
+
+  .group-heading h2 {
+    margin: 0;
+    color: var(--ink-text);
+    font: 500 12px var(--font-mono);
+    text-transform: lowercase;
+  }
+
+  .group-heading span,
+  .row-size,
+  .child-paths span {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-mono);
+  }
+
+  .item-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .clean-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 62px;
+    transition: background var(--motion-hover) var(--easing);
+  }
+
+  .clean-row:hover,
+  .clean-row:focus-within,
+  .clean-row.selected {
+    background: var(--ink-card-raised);
+  }
+
+  .clean-row + .clean-row,
+  .child-paths + .clean-row {
+    border-top: 1px solid var(--ink-hairline);
+  }
+
+  .row-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    height: 62px;
+    cursor: pointer;
+  }
+
+  .selection-input {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--screen-accent);
+    cursor: pointer;
+  }
+
+  .row-copy {
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .row-copy strong {
+    overflow: hidden;
+    color: var(--ink-text);
+    font-size: 13px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-copy span {
+    overflow: hidden;
+    color: var(--ink-text-dim);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-size {
+    flex: 0 0 auto;
+  }
+
+  .path-toggle {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 16px var(--font-mono);
+  }
+
+  .path-toggle:hover,
+  .path-toggle:focus-visible {
+    border-color: var(--screen-accent);
+    color: var(--ink-text);
+  }
+
+  .child-paths {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 0 12px 32px;
+    overflow: hidden;
+  }
+
+  .child-paths code {
+    overflow: hidden;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .empty-row {
+    display: flex;
+    align-items: center;
+    min-height: 62px;
+    color: var(--ink-text-faint);
+    font-size: 12px;
+  }
+</style>
