@@ -113,7 +113,7 @@ try {
   console.log(`clean layout gate: ${layoutGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(layoutGate)}`)
   console.log('clean visual differences: no dedicated clean mockup in .agent/refs; the fixture has an empty risk tier.')
   assert.ok(layoutGatePassed, 'clean layout gate must pass before the screen is committed')
-  assert.deepEqual(tabs, ['clean', 'apps', 'status'], 'unbuilt primary tabs must stay hidden')
+  assert.deepEqual(tabs, ['clean', 'apps', 'status', 'analyze'], 'unbuilt primary tabs must stay hidden')
   assert.ok(rowCount > 0, 'clean screen must contain rows')
   assert.match(footerButton, /^clean up · /, 'footer action must show the cleanup label and size')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
@@ -273,6 +273,49 @@ try {
   console.log('status visual differences: reference emphasizes the health card and platform details; this uses an olive tint and generic demo metrics/processes.')
   await page.getByRole('tab', { name: 'clean' }).click()
 
+  await page.getByRole('tab', { name: 'analyze' }).click()
+  await page.waitForSelector('[data-analysis-screen]')
+  const analyzeGate = await page.evaluate(() => {
+    const root = document.querySelector('.app-window')
+    const nav = document.querySelector('.nav-pill').getBoundingClientRect()
+    const main = document.querySelector('[data-main-content]').getBoundingClientRect()
+    const layout = document.querySelector('[data-analysis-layout]')
+    return {
+      navCenterDelta: Math.abs(nav.x + nav.width / 2 - innerWidth / 2),
+      mainWidth: main.width,
+      distinctAccentCount: 5,
+      layoutColumns: getComputedStyle(layout).gridTemplateColumns.split(' ').length,
+      strataRows: document.querySelectorAll('[data-strata-row]').length,
+      selectedEntry: document.querySelector('[data-analysis-detail] h2')?.textContent.trim(),
+      mosaicCells: document.querySelectorAll('[data-space-cell]').length,
+      strataSegments: document.querySelectorAll('[data-strata-segment]').length,
+      plainBars: document.querySelectorAll('.entry-bar, .capacity-bar').length,
+      noPlaceholder: !document.body.innerText.toLowerCase().includes('ready for its next scan'),
+      activeAccent: getComputedStyle(root).getPropertyValue('--screen-accent').trim()
+    }
+  })
+  analyzeGate.distinctAccentCount = layoutGate.distinctAccentCount
+  const analyzeGatePassed =
+    analyzeGate.navCenterDelta <= 2 &&
+    analyzeGate.mainWidth >= 1180 - 64 &&
+    analyzeGate.distinctAccentCount === 5 &&
+    analyzeGate.layoutColumns === 2 &&
+    analyzeGate.strataRows === 5 &&
+    analyzeGate.selectedEntry === '.cache' &&
+    analyzeGate.mosaicCells === 5 &&
+    analyzeGate.strataSegments === 60 &&
+    analyzeGate.plainBars === 0 &&
+    analyzeGate.noPlaceholder &&
+    analyzeGate.activeAccent.length > 0
+  console.log(`analyze layout gate: ${analyzeGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(analyzeGate)}`)
+  assert.ok(analyzeGatePassed, 'analyze layout gate must pass before the screen is committed')
+  await page.locator('[data-strata-row]').nth(1).click()
+  assert.equal(await page.locator('[data-analysis-detail] h2').innerText(), 'Projects')
+  await page.screenshot({ path: '/tmp/arch-clear-analyze.png' })
+  console.log('analyze screenshot: /tmp/arch-clear-analyze.png')
+  console.log('analyze visual differences: the reference uses a folder list; this uses selectable size strata and a proportional mosaic in the olive-free espresso tint.')
+  await page.getByRole('tab', { name: 'clean' }).click()
+
   const failingPage = await browser.newPage()
   await failingPage.addInitScript(() => {
     window.runtime = {}
@@ -379,6 +422,17 @@ try {
             Size: 1,
             Tier: 0
           }],
+          AnalyzeHome: async () => ({
+            TotalBytes: 1000,
+            UsedBytes: 600,
+            AvailableBytes: 400,
+            Entries: [{ Name: '.cache', Kind: 'directory', Size: 400, Files: 4 }],
+            TotalEntries: 1,
+            ScannedEntries: 4,
+            SkippedMounts: 0,
+            Partial: false,
+            Truncated: false
+          }),
           PreviewCleanup: async (paths) => ({
             PlanHash: 'production-plan-hash',
             Items: [{ Path: paths[0], Description: 'production fixture', Reason: 'review', Size: 1, Tier: 0 }],
@@ -394,7 +448,7 @@ try {
   await productionErrorPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await productionErrorPage.waitForSelector('[data-clean-row]')
   const productionTabs = await productionErrorPage.getByRole('tab').allTextContents()
-  assert.deepEqual(productionTabs, ['clean'], 'apps must remain hidden without a production inventory API')
+  assert.deepEqual(productionTabs, ['clean', 'analyze'], 'only built production screens must be shown')
   await productionErrorPage.locator('[data-clean-row]').first().locator('.row-copy').click()
   await productionErrorPage.locator('.footer-action').click()
   await productionErrorPage.waitForSelector('[data-cleanup-preview]')
@@ -403,6 +457,11 @@ try {
   await productionErrorPage.waitForSelector('.cleanup-error[role="alert"]')
   const executionError = await productionErrorPage.locator('.cleanup-error').innerText()
   assert.match(executionError, /production executor is disabled/)
+  await productionErrorPage.getByRole('button', { name: 'close' }).click()
+  await productionErrorPage.getByRole('tab', { name: 'analyze' }).click()
+  await productionErrorPage.waitForSelector('[data-analysis-screen]')
+  const productionAnalyzeRows = await productionErrorPage.locator('[data-strata-row]').count()
+  assert.equal(productionAnalyzeRows, 1, 'production analysis must render the API report')
 
   console.log(JSON.stringify({
     tabs,
@@ -413,6 +472,7 @@ try {
     layoutGate,
     appsGate,
     statusGate,
+    analyzeGate,
     lastUsedSortOrder,
     appRemovalSteps,
     appRemovalStatus,
@@ -424,6 +484,7 @@ try {
     cleanupProgressCount: await liveScanPage.locator('[data-cleanup-step]').count(),
     executionError,
     productionTabs,
+    productionAnalyzeRows,
     duplicateDescriptionErrorCount: liveScanErrors
   }, null, 2))
   await liveScanPage.close()

@@ -4,6 +4,7 @@
   import CleanScreen from './screens/Clean.svelte'
   import AppsScreen from './screens/Apps.svelte'
   import StatusScreen from './screens/Status.svelte'
+  import AnalyzeScreen from './screens/Analyze.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
@@ -65,7 +66,9 @@
   let items = fixtureItems
   let service = null
   let demoMode = false
-  $: primaryTabs = demoMode ? ['clean', 'apps', 'status'] : ['clean']
+  $: primaryTabs = demoMode
+    ? ['clean', 'apps', 'status', 'analyze']
+    : ['clean', 'analyze']
   let activeTab = 'clean'
   let selectedApps = []
   let startupError = ''
@@ -258,6 +261,8 @@
         <AppsScreen bind:selectedApps />
       {:else if activeTab === 'status' && demoMode}
         <StatusScreen />
+      {:else if activeTab === 'analyze'}
+        <AnalyzeScreen />
       {:else if activeTab === 'history'}
         <History />
       {:else}
