@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
   import Analyze from './screens/Analyze.svelte'
   import { displaySize } from './displaySize'
@@ -65,8 +65,12 @@
   let cleanupBusy = false
   let cleanupError = ''
   let cleanupPreview = null
+  let cleanupResult = null
+  let cleanupRunning = false
+  let progressSteps = []
   let confirmAcknowledged = false
   let selectedPaths = []
+  let stopProgressListener = null
 
   $: groups = [
     { title: 'safe to clear', tier: 0, items: items.filter((item) => item.tier === 0) },
@@ -96,6 +100,10 @@
     try {
       service = window.runtime ? window.go?.api?.Service : fixtureService
       if (!service) throw new Error('The Wails backend API is unavailable.')
+      if (typeof window.runtime?.EventsOn === 'function') {
+        const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
+        if (typeof unsubscribe === 'function') stopProgressListener = unsubscribe
+      }
       demoMode = await service.DemoMode()
       await service.FrontendReady()
       const scanItems = await service.Scan()
@@ -111,12 +119,44 @@
     }
   }
 
+  function recordProgress(step) {
+    const duplicate = progressSteps.some((existing) =>
+      existing.Index === step.Index &&
+      existing.Total === step.Total &&
+      existing.Status === step.Status &&
+      existing.Message === step.Message
+    )
+    if (!duplicate) progressSteps = [...progressSteps, step]
+  }
+
+  async function confirmCleanup() {
+    if (!cleanupPreview || !confirmAcknowledged || cleanupRunning || !service) return
+    cleanupRunning = true
+    cleanupError = ''
+    try {
+      const result = await service.ExecuteCleanup([...selectedPaths], cleanupPreview.PlanHash)
+      if (result.PlanHash !== cleanupPreview.PlanHash) {
+        throw new Error('The cleanup plan changed; review it again.')
+      }
+      if (!result.Finished) throw new Error('Cleanup did not finish.')
+      for (const step of result.Steps || []) recordProgress(step)
+      cleanupResult = result
+    } catch (error) {
+      cleanupError = error instanceof Error ? error.message : String(error)
+    } finally {
+      cleanupRunning = false
+    }
+  }
+
   async function requestCleanup() {
     if (!selectedPaths.length || !service) return
     confirmOpen = true
     cleanupBusy = true
     cleanupError = ''
     cleanupPreview = null
+    cleanupResult = null
+    cleanupRunning = false
+    progressSteps = []
     confirmAcknowledged = false
     try {
       cleanupPreview = await service.PreviewCleanup([...selectedPaths])
@@ -126,6 +166,8 @@
       cleanupBusy = false
     }
   }
+
+  onDestroy(() => stopProgressListener?.())
 
   onMount(initialize)
 </script>
@@ -214,7 +256,7 @@
     <footer class="screen-footer">
       <span>scan results are read only</span>
       {#if activeTab === 'clean'}
-        <button class="footer-action" disabled={!selectedItems.length} on:click={requestCleanup}>
+        <button class="footer-action" disabled={!selectedItems.length || !service} on:click={requestCleanup}>
           {selectedItems.length ? `review ${selectedItems.length} · ${displaySize(selectedSize)}` : 'select items to review'}
         </button>
       {/if}
@@ -247,8 +289,28 @@
             {#if demoMode}
               <p class="demo-notice">Demo mode is read only; nothing is removed.</p>
             {/if}
+            {#if progressSteps.length}
+              <ol class="cleanup-progress" aria-label="cleanup progress">
+                {#each progressSteps as step, index (`${step.Index}-${step.Status}`)}
+                  <li data-cleanup-step={step.Status} role="status">
+                    <strong>{step.Status}</strong>
+                    <span>step {step.Index} of {step.Total}</span>
+                    <small>{step.Message}</small>
+                  </li>
+                {/each}
+              </ol>
+            {/if}
           {/if}
-          <button class="dialog-close" on:click={() => (confirmOpen = false)}>close</button>
+          <div class="dialog-actions">
+            <button class="dialog-close" disabled={cleanupRunning} on:click={() => (confirmOpen = false)}>close</button>
+            {#if cleanupPreview}
+              <button
+                class="dialog-run"
+                disabled={!confirmAcknowledged || cleanupBusy || cleanupRunning || cleanupResult?.Finished}
+                on:click={confirmCleanup}
+              >{cleanupRunning ? 'running…' : cleanupResult?.Finished ? 'finished' : demoMode ? 'run demo cleanup' : 'confirm cleanup'}</button>
+            {/if}
+          </div>
         </dialog>
       </div>
     {/if}
@@ -502,7 +564,8 @@
   }
 
   .footer-action,
-  .dialog-close {
+  .dialog-close,
+  .dialog-run {
     min-height: 40px;
     padding: 0 var(--space-24);
     border: 0;
@@ -515,11 +578,14 @@
   }
 
   .footer-action:hover,
-  .dialog-close:hover {
+  .dialog-close:hover,
+  .dialog-run:hover {
     transform: translateY(-1px);
   }
 
-  .footer-action:disabled {
+  .footer-action:disabled,
+  .dialog-close:disabled,
+  .dialog-run:disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }
@@ -623,6 +689,37 @@
     padding: var(--space-12);
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-row-hover);
+  }
+
+  .cleanup-progress {
+    display: grid;
+    gap: var(--space-8);
+    padding: 0;
+    list-style: none;
+  }
+
+  .cleanup-progress li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-4) var(--space-12);
+    padding: var(--space-12);
+    border: 1px solid var(--ink-hairline);
+    border-radius: var(--radius-row-hover);
+  }
+
+  .cleanup-progress li span,
+  .cleanup-progress li small {
+    color: var(--ink-text-dim);
+  }
+
+  .cleanup-progress li small {
+    grid-column: 1 / -1;
+  }
+
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
   }
 
   .startup-error :global(h1) {
