@@ -18,32 +18,35 @@ jobs:
         run: |
           pacman -Sy --needed --noconfirm \
             go nodejs npm python \
-            webkit2gtk-4.1 gtk3 pkgconf base-devel chromium
+            webkit2gtk-4.1 gtk3 pkgconf base-devel chromium curl librsvg zstd squashfs-tools
 
       - name: build appimage
         run: |
           cd "$GITHUB_WORKSPACE"
-          chmod +x packaging/build-appimage.sh
-          bash packaging/build-appimage.sh
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output /tmp/appimagetool-x86_64.AppImage
+          printf 'e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  /tmp/appimagetool-x86_64.AppImage\n' | sha256sum --check -
+          chmod +x /tmp/appimagetool-x86_64.AppImage
+          APPIMAGETOOL=/tmp/appimagetool-x86_64.AppImage bash packaging/build-appimage.sh
 
       - name: attach artifacts
         uses: actions/upload-artifact@v4
         with:
           name: arch-clear
-          path: ./arch-clear.AppImage
+          path: |
+            ./arch-clear-x86_64.AppImage
+            ./arch-clear-x86_64.AppImage.sha256
 
-      - name: generate sha256
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          sha256sum arch-clear.AppImage > arch-clear.sha256
-          echo "sha256: $(sha256sum arch-clear.AppImage | cut -d' ' -f1)"
-      
       - name: create github release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: "arch-clear v${GitRefName}"
+          name: "arch-clear ${{ github.ref_name }}"
+          prerelease: true
           files: |
-            ./arch-clear.AppImage
-            ./arch-clear.sha256
+            ./arch-clear-x86_64.AppImage
+            ./arch-clear-x86_64.AppImage.sha256
           token: ${{ secrets.GITHUB_TOKEN }}
