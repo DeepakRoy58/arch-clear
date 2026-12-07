@@ -18,6 +18,7 @@
   let startupError = ''
   let confirmOpen = false
   let confirmMessage = ''
+  let selectedPaths = []
 
   $: groups = [
     { title: 'safe to clear', tier: 0, items: items.filter((item) => item.tier === 0) },
@@ -25,7 +26,15 @@
     { title: 'higher risk', tier: 2, items: items.filter((item) => item.tier === 2) }
   ]
   $: totalRows = items.length
+  $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
+  $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: reclaimableParts = displaySize(items.reduce((total, item) => total + item.size, 0)).split(' ')
+
+  function toggleSelection(path) {
+    selectedPaths = selectedPaths.includes(path)
+      ? selectedPaths.filter((selectedPath) => selectedPath !== path)
+      : [...selectedPaths, path]
+  }
 
   function handleStartupError(event) {
     startupError = event?.reason?.message || event?.message || String(event)
@@ -115,14 +124,21 @@
                   </div>
                   <div class="item-list" role="list">
                     {#each group.items as item (item.path)}
-                      <article class="clean-row" data-clean-row role="listitem">
+                      <label class="clean-row" class:selected={selectedPaths.includes(item.path)} data-clean-row role="listitem">
+                        <input
+                          class="selection-input"
+                          type="checkbox"
+                          aria-label={`Select ${item.name || item.path}`}
+                          checked={selectedPaths.includes(item.path)}
+                          on:change={() => toggleSelection(item.path)}
+                        />
                         <span class="row-indicator" aria-hidden="true"></span>
                         <div class="row-copy">
                           <strong>{item.name || item.path}</strong>
                           <span>{item.reason}</span>
                         </div>
                         <span class="row-size">{displaySize(item.size)}</span>
-                      </article>
+                      </label>
                     {/each}
                   </div>
                 </section>
@@ -144,8 +160,8 @@
     <footer class="screen-footer">
       <span>scan results are read only</span>
       {#if activeTab === 'clean'}
-        <button class="footer-action" on:click={requestCleanup}>
-          clean up <span aria-hidden="true">·</span> {reclaimableParts.join(' ')}
+        <button class="footer-action" disabled={!selectedItems.length} on:click={requestCleanup}>
+          {selectedItems.length ? `review ${selectedItems.length} · ${displaySize(selectedSize)}` : 'select items to review'}
         </button>
       {/if}
     </footer>
@@ -348,6 +364,27 @@
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-row-hover);
     background: var(--ink-card);
+    cursor: pointer;
+    transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
+  }
+
+  .clean-row:hover,
+  .clean-row:focus-within {
+    border-color: var(--tint-clean-accent);
+    background: var(--ink-card-raised);
+  }
+
+  .clean-row.selected {
+    border-color: var(--tint-clean-accent);
+  }
+
+  .selection-input {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--tint-clean-accent);
+    cursor: pointer;
   }
 
   .row-indicator {
@@ -411,6 +448,11 @@
   .footer-action:hover,
   .dialog-close:hover {
     transform: translateY(-1px);
+  }
+
+  .footer-action:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
   }
 
   .startup-error {

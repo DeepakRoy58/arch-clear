@@ -76,6 +76,16 @@ try {
   assert.ok(footerButton.length > 0, 'footer action must have visible text')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
 
+  const firstRow = page.locator('[data-clean-row]').first()
+  const initialRowColor = await firstRow.evaluate((row) => getComputedStyle(row).backgroundColor)
+  await firstRow.hover()
+  await page.waitForFunction((color) => getComputedStyle(document.querySelector('[data-clean-row]')).backgroundColor !== color, initialRowColor)
+  const hoveredRowColor = await firstRow.evaluate((row) => getComputedStyle(row).backgroundColor)
+  assert.notEqual(hoveredRowColor, initialRowColor, 'clean row must have a visible hover state')
+  await firstRow.locator('.row-copy').click()
+  assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'clicking row content must select it')
+  assert.match(await page.locator('.footer-action').innerText(), /review 1/)
+
   await page.getByRole('tab', { name: 'analyze' }).click()
   await page.waitForSelector('[data-directory-row]')
   const analysisHeading = await page.locator('#analysis-heading').innerText()
