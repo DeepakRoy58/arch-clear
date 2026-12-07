@@ -76,6 +76,15 @@ try {
   assert.ok(footerButton.length > 0, 'footer action must have visible text')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
 
+  await page.getByRole('tab', { name: 'analyze' }).click()
+  await page.waitForSelector('[data-directory-row]')
+  const analysisHeading = await page.locator('#analysis-heading').innerText()
+  const analysisEntryCount = await page.locator('[data-directory-row]').count()
+  const topAnalysisEntry = await page.locator('[data-directory-row]').first().innerText()
+  assert.equal(analysisHeading, 'Where your space lives.')
+  assert.ok(analysisEntryCount > 0, 'disk analysis must show home-folder entries')
+  assert.match(topAnalysisEntry, /\.cache/)
+
   const failingPage = await browser.newPage()
   await failingPage.addInitScript(() => {
     window.runtime = {}
@@ -85,14 +94,61 @@ try {
   const startupErrorCard = await failingPage.locator('.startup-error').innerText()
   assert.match(startupErrorCard, /The Wails backend API is unavailable\./)
 
+  const liveScanPage = await browser.newPage()
+  await liveScanPage.addInitScript(() => {
+    window.runtime = {}
+    window.go = {
+      api: {
+        Service: {
+          DemoMode: async () => true,
+          FrontendReady: async () => {},
+          Scan: async () => [
+            {
+              Path: '/var/cache/pacman/pkg/first.pkg.tar.zst',
+              Description: 'package cache archive',
+              Reason: 'review package cache archive',
+              Size: 1024,
+              Tier: 1
+            },
+            {
+              Path: '/var/cache/pacman/pkg/second.pkg.tar.zst',
+              Description: 'package cache archive',
+              Reason: 'review package cache archive',
+              Size: 2048,
+              Tier: 1
+            }
+          ]
+        }
+      }
+    }
+  })
+  let liveScanErrors = 0
+  liveScanPage.on('console', (message) => {
+    if (message.type() === 'error') liveScanErrors += 1
+  })
+  liveScanPage.on('pageerror', () => (liveScanErrors += 1))
+  await liveScanPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
+  await liveScanPage.waitForSelector('[data-clean-row]')
+  const liveRows = await liveScanPage.locator('[data-clean-row]').count()
+  const liveRowNames = await liveScanPage.locator('.row-copy strong').allTextContents()
+  assert.equal(liveRows, 2, 'distinct paths with the same description must remain separate rows')
+  assert.deepEqual(liveRowNames, ['first.pkg.tar.zst', 'second.pkg.tar.zst'])
+  assert.equal(liveScanErrors, 0, 'real scan fixture must not trigger Svelte errors')
+
   console.log(JSON.stringify({
     tabs,
     cleanRowCount: rowCount,
     footerButton,
     consoleErrorCount,
     bodyTextLength,
-    startupErrorCard
+    analysisHeading,
+    analysisEntryCount,
+    topAnalysisEntry: topAnalysisEntry.split('\n')[0],
+    startupErrorCard,
+    duplicateDescriptionRows: liveRows,
+    duplicateDescriptionErrorCount: liveScanErrors
   }, null, 2))
+  await liveScanPage.close()
   await failingPage.close()
 } finally {
   await browser?.close()

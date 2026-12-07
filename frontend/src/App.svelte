@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
+  import Analyze from './screens/Analyze.svelte'
   import { displaySize } from './displaySize'
 
   const fixtureItems = [
@@ -45,7 +46,8 @@
       await service.FrontendReady()
       const scanItems = await service.Scan()
       items = scanItems.map((item) => ({
-        path: item.Description || item.Path,
+        path: item.Path,
+        name: item.Path.split('/').filter(Boolean).at(-1) || item.Description || item.Path,
         reason: item.Reason,
         size: Number(item.Size) || 0,
         tier: item.Tier
@@ -116,7 +118,7 @@
                       <article class="clean-row" data-clean-row role="listitem">
                         <span class="row-indicator" aria-hidden="true"></span>
                         <div class="row-copy">
-                          <strong>{item.path}</strong>
+                          <strong>{item.name || item.path}</strong>
                           <span>{item.reason}</span>
                         </div>
                         <span class="row-size">{displaySize(item.size)}</span>
@@ -128,6 +130,8 @@
             {/each}
           </div>
         </section>
+      {:else if activeTab === 'analyze'}
+        <Analyze />
       {:else}
         <section class="other-screen">
           <p class="eyebrow">arch-clear</p>
@@ -139,9 +143,11 @@
 
     <footer class="screen-footer">
       <span>scan results are read only</span>
-      <button class="footer-action" on:click={requestCleanup}>
-        clean up <span aria-hidden="true">·</span> {reclaimableParts.join(' ')}
-      </button>
+      {#if activeTab === 'clean'}
+        <button class="footer-action" on:click={requestCleanup}>
+          clean up <span aria-hidden="true">·</span> {reclaimableParts.join(' ')}
+        </button>
+      {/if}
     </footer>
 
     {#if confirmOpen}

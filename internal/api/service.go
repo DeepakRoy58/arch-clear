@@ -9,6 +9,7 @@ import (
 	"arch-clear/internal/run"
 	"arch-clear/internal/scan/browser"
 	"arch-clear/internal/scan/developer"
+	"arch-clear/internal/scan/disk"
 	"arch-clear/internal/scan/pacman"
 )
 
@@ -59,4 +60,23 @@ func (s *Service) Scan() ([]plan.Item, error) {
 	}
 	items = append(items, developerItems...)
 	return items, nil
+}
+
+// AnalyzeHome returns read-only disk usage for the user's home directory.
+func (s *Service) AnalyzeHome() (disk.Report, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		if err == nil {
+			err = fmt.Errorf("home directory is unavailable")
+		}
+		return disk.Report{}, fmt.Errorf("find home directory: %w", err)
+	}
+	if s.logStage != nil {
+		s.logStage("scan_started")
+	}
+	report, err := disk.Analyze(home)
+	if err != nil {
+		return disk.Report{}, fmt.Errorf("analyze home disk usage: %w", err)
+	}
+	return report, nil
 }
