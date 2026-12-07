@@ -29,3 +29,15 @@ skill.md
 references/
 .agent/refs/
 scripts/
+secrets/
+**/secrets/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*secret*
+*credential*
+id_rsa*
+*.token
+token.txt
