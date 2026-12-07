@@ -7,13 +7,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"arch-clear/frontend"
 	"arch-clear/internal/api"
+	"arch-clear/internal/run"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const version = "0.1.0"
@@ -62,6 +65,18 @@ func startWindow() error {
 			fmt.Fprintf(os.Stderr, "write startup log: %v\n", err)
 		}
 	})
+	var runtimeContext context.Context
+	var contextMu sync.RWMutex
+	service.SetProgressEmitter(func(progress run.Progress) {
+		contextMu.RLock()
+		ctx := runtimeContext
+		contextMu.RUnlock()
+		if ctx == nil {
+			fmt.Fprintln(os.Stderr, "emit cleanup progress: Wails runtime is not ready")
+			return
+		}
+		wailsruntime.EventsEmit(ctx, api.CleanupProgressEvent, progress)
+	})
 	return wails.Run(&options.App{
 		Title:     "arch-clear",
 		Width:     1180,
@@ -78,7 +93,10 @@ func startWindow() error {
 			WindowIsTranslucent: false,
 			WebviewGpuPolicy:    linux.WebviewGpuPolicyAlways,
 		},
-		OnStartup: func(context.Context) {
+		OnStartup: func(ctx context.Context) {
+			contextMu.Lock()
+			runtimeContext = ctx
+			contextMu.Unlock()
 			if err := logStage("window_created"); err != nil {
 				fmt.Fprintf(os.Stderr, "write startup log: %v\n", err)
 			}

@@ -1,13 +1,13 @@
 """Generate grain tile for the ink design system."""
+import os
+import random
 import struct
 import zlib
-import os
 
 # Generate a 128x128 grain tile with 3% opacity
 width, height = 128, 128
 pixels = bytearray(width * height)
 
-import random
 random.seed(42)
 for i in range(width * height):
     pixels[i] = random.randint(0, 255)

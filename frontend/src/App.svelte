@@ -5,19 +5,67 @@
   import { displaySize } from './displaySize'
 
   const fixtureItems = [
-    { path: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
-    { path: 'browser cache', reason: 'regenerates when needed', size: 4.6 * 1024 ** 3, tier: 0 },
-    { path: 'developer caches', reason: 'build and package caches', size: 3.1 * 1024 ** 3, tier: 0 },
-    { path: 'old application data', reason: 'review before removing', size: 1.8 * 1024 ** 3, tier: 1 },
-    { path: 'system logs', reason: 'review before removing', size: 0.7 * 1024 ** 3, tier: 1 }
+    { path: '/fixture/cache/pacman', name: 'pacman package cache', reason: 'older package versions', size: 8.2 * 1024 ** 3, tier: 0 },
+    { path: '/fixture/cache/browser', name: 'browser cache', reason: 'regenerates when needed', size: 4.6 * 1024 ** 3, tier: 0 },
+    { path: '/fixture/cache/developer', name: 'developer caches', reason: 'build and package caches', size: 3.1 * 1024 ** 3, tier: 0 },
+    { path: '/fixture/data/application', name: 'old application data', reason: 'review before removing', size: 1.8 * 1024 ** 3, tier: 1 },
+    { path: '/fixture/logs/system', name: 'system logs', reason: 'review before removing', size: 0.7 * 1024 ** 3, tier: 1 }
   ]
 
+  const fixtureService = {
+    DemoMode: async () => true,
+    FrontendReady: async () => {},
+    Scan: async () => fixtureItems.map((item) => ({
+      Path: item.path,
+      Description: item.name,
+      Reason: item.reason,
+      Size: item.size,
+      Tier: item.tier
+    })),
+    PreviewCleanup: async (paths) => {
+      const selected = paths.map((path) => fixtureItems.find((item) => item.path === path))
+      if (selected.some((item) => !item) || new Set(paths).size !== paths.length) {
+        throw new Error('The fixture selection is invalid.')
+      }
+      const items = selected.map((item) => ({
+        Path: item.path,
+        Description: item.name,
+        Reason: item.reason,
+        Size: item.size,
+        Tier: item.tier
+      }))
+      return {
+        PlanHash: `fixture:${items.map((item) => item.Path).join('|')}`,
+        Items: items,
+        TotalSize: items.reduce((total, item) => total + item.Size, 0)
+      }
+    },
+    ExecuteCleanup: async (paths, planHash) => {
+      const preview = await fixtureService.PreviewCleanup(paths)
+      if (preview.PlanHash !== planHash) throw new Error('The fixture plan changed; review it again.')
+      return {
+        PlanHash: preview.PlanHash,
+        Finished: true,
+        Steps: preview.Items.map((item, index) => ({
+          Index: index + 1,
+          Total: preview.Items.length,
+          Status: 'skipped',
+          Message: 'demo mode, nothing is removed'
+        }))
+      }
+    }
+  }
+
   let items = fixtureItems
+  let service = null
   let demoMode = false
   let activeTab = 'clean'
   let startupError = ''
   let confirmOpen = false
-  let confirmMessage = ''
+  let cleanupBusy = false
+  let cleanupError = ''
+  let cleanupPreview = null
+  let confirmAcknowledged = false
   let selectedPaths = []
 
   $: groups = [
@@ -46,11 +94,8 @@
     window.addEventListener('unhandledrejection', handleStartupError)
 
     try {
-      if (!window.runtime) return
-
-      const service = window.go?.api?.Service
+      service = window.runtime ? window.go?.api?.Service : fixtureService
       if (!service) throw new Error('The Wails backend API is unavailable.')
-
       demoMode = await service.DemoMode()
       await service.FrontendReady()
       const scanItems = await service.Scan()
@@ -66,11 +111,20 @@
     }
   }
 
-  function requestCleanup() {
+  async function requestCleanup() {
+    if (!selectedPaths.length || !service) return
     confirmOpen = true
-    confirmMessage = demoMode
-      ? 'Every step is skipped: demo mode, nothing is removed.'
-      : 'Removal is unavailable until an executor is connected.'
+    cleanupBusy = true
+    cleanupError = ''
+    cleanupPreview = null
+    confirmAcknowledged = false
+    try {
+      cleanupPreview = await service.PreviewCleanup([...selectedPaths])
+    } catch (error) {
+      cleanupError = error instanceof Error ? error.message : String(error)
+    } finally {
+      cleanupBusy = false
+    }
   }
 
   onMount(initialize)
@@ -169,15 +223,30 @@
     {#if confirmOpen}
       <div class="dialog-backdrop">
         <dialog open class="confirm-card" aria-modal="true" aria-labelledby="confirm-title">
-          <p class="eyebrow">before anything changes</p>
-          <h2 id="confirm-title">Nothing happens without your confirmation.</h2>
-          <p>{confirmMessage}</p>
-          {#if demoMode}
-            <ul>
-              {#each ['review scan', 'prepare cleanup', 'remove selected items'] as step}
-                <li><span>skipped</span>{step}<small>demo mode, nothing is removed</small></li>
+          <p class="eyebrow">review selected items</p>
+          <h2 id="confirm-title">Nothing changes without your confirmation.</h2>
+          {#if cleanupBusy}
+            <p role="status">Refreshing the selected items…</p>
+          {:else if cleanupError}
+            <p class="cleanup-error" role="alert">{cleanupError}</p>
+          {:else if cleanupPreview}
+            <p class="preview-summary">{cleanupPreview.Items.length} selected · {displaySize(cleanupPreview.TotalSize)}</p>
+            <ul class="preview-items" data-cleanup-preview>
+              {#each cleanupPreview.Items as item (item.Path)}
+                <li>
+                  <strong>{item.Description || item.Path.split('/').filter(Boolean).at(-1)}</strong>
+                  <span>{item.Reason}</span>
+                  <small>{displaySize(item.Size)}</small>
+                </li>
               {/each}
             </ul>
+            <label class="review-acknowledgement">
+              <input type="checkbox" bind:checked={confirmAcknowledged} />
+              I have reviewed these items.
+            </label>
+            {#if demoMode}
+              <p class="demo-notice">Demo mode is read only; nothing is removed.</p>
+            {/if}
           {/if}
           <button class="dialog-close" on:click={() => (confirmOpen = false)}>close</button>
         </dialog>
@@ -506,30 +575,54 @@
     color: var(--ink-text-dim);
   }
 
-  .confirm-card ul {
+  .preview-summary {
+    color: var(--ink-text-dim);
+  }
+
+  .cleanup-error {
+    color: var(--tier-risk);
+  }
+
+  .preview-items {
     display: grid;
     gap: var(--space-12);
     padding: 0;
     list-style: none;
   }
 
-  .confirm-card li {
+  .preview-items li {
     display: grid;
-    grid-template-columns: 90px 1fr;
+    grid-template-columns: 1fr auto;
     gap: var(--space-4) var(--space-12);
     padding: var(--space-12);
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-row-hover);
   }
 
-  .confirm-card li > span,
-  .confirm-card li small {
-    color: var(--tint-clean-accent);
+  .preview-items li span {
+    grid-column: 1;
+    color: var(--ink-text-dim);
   }
 
-  .confirm-card li small {
+  .preview-items li small {
     grid-column: 2;
+    grid-row: 1 / span 2;
     color: var(--ink-text-dim);
+  }
+
+  .review-acknowledgement {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
+    color: var(--ink-text-dim);
+    cursor: pointer;
+  }
+
+  .demo-notice {
+    padding: var(--space-12);
+    border: 1px solid var(--ink-hairline);
+    border-radius: var(--radius-row-hover);
   }
 
   .startup-error :global(h1) {

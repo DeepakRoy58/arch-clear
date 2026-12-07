@@ -36,6 +36,9 @@ type CleanupResult struct {
 	Steps    []run.Progress
 }
 
+// CleanupProgressEvent is the Wails event emitted for each cleanup step.
+const CleanupProgressEvent = "cleanup-progress"
+
 // NewService creates the API service.
 func NewService(logStage func(string)) *Service {
 	return &Service{
