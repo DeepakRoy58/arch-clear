@@ -24,7 +24,10 @@ func TestDemoPlanExecutorDoesNotRemoveItems(t *testing.T) {
 	}
 	stdout := os.Stdout
 	os.Stdout = writer
-	err = NewDemoPlanExecutor().ExecutePlan(p)
+	var progress []Progress
+	err = NewDemoPlanExecutor().ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	})
 	closeErr := writer.Close()
 	os.Stdout = stdout
 	if err != nil {
@@ -43,6 +46,9 @@ func TestDemoPlanExecutorDoesNotRemoveItems(t *testing.T) {
 	if strings.Contains(string(output), path) {
 		t.Fatal("demo output exposed a filesystem path")
 	}
+	if len(progress) != 1 || progress[0].Status != "skipped" || progress[0].Message != "demo mode, nothing is removed" {
+		t.Fatalf("demo progress = %+v, want one skipped step", progress)
+	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("demo executor changed the fixture: %v", err)
 	}
@@ -60,6 +66,20 @@ func TestProductionExecutorRefusesFilesystemChanges(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("production executor changed the fixture: %v", err)
+	}
+}
+
+func TestProductionExecutorDoesNotEmitProgress(t *testing.T) {
+	p := plan.PlanFromItems([]plan.Item{{Path: "/cache/fixture", Size: 7, Tier: 0}})
+	var progress []Progress
+	err := NewPlanExecutor().ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	})
+	if !errors.Is(err, ErrProductionExecutorDisabled) {
+		t.Fatalf("ExecutePlanWithProgress() error = %v, want disabled executor error", err)
+	}
+	if len(progress) != 0 {
+		t.Fatalf("production progress = %+v, want none", progress)
 	}
 }
 
