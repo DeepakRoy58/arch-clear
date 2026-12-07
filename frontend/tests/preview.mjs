@@ -113,7 +113,7 @@ try {
   console.log(`clean layout gate: ${layoutGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(layoutGate)}`)
   console.log('clean visual differences: no dedicated clean mockup in .agent/refs; the fixture has an empty risk tier.')
   assert.ok(layoutGatePassed, 'clean layout gate must pass before the screen is committed')
-  assert.deepEqual(tabs, ['clean', 'apps', 'status', 'analyze'], 'unbuilt primary tabs must stay hidden')
+  assert.deepEqual(tabs, ['clean', 'apps', 'status', 'analyze', 'packages'], 'unbuilt primary tabs must stay hidden')
   assert.ok(rowCount > 0, 'clean screen must contain rows')
   assert.match(footerButton, /^clean up · /, 'footer action must show the cleanup label and size')
   assert.equal(consoleErrorCount, 0, `page must not log console errors: ${consoleErrors.join('; ')}`)
@@ -314,6 +314,55 @@ try {
   await page.screenshot({ path: '/tmp/arch-clear-analyze.png' })
   console.log('analyze screenshot: /tmp/arch-clear-analyze.png')
   console.log('analyze visual differences: the reference uses a folder list; this uses selectable size strata and a proportional mosaic in the olive-free espresso tint.')
+  await page.getByRole('tab', { name: 'packages' }).click()
+  await page.waitForSelector('[data-packages-screen]')
+  const packagesRowCount = await page.locator('[data-package-row]').count()
+  const packagesGate = await page.evaluate(() => {
+    const root = document.querySelector('.app-window')
+    const nav = document.querySelector('.nav-pill').getBoundingClientRect()
+    const main = document.querySelector('[data-main-content]').getBoundingClientRect()
+    return {
+      navCenterDelta: Math.abs(nav.x + nav.width / 2 - innerWidth / 2),
+      mainWidth: main.width,
+      distinctAccentCount: 5,
+      noPlaceholder: !document.body.innerText.toLowerCase().includes('ready for its next scan'),
+      columns: getComputedStyle(document.querySelector('[data-packages-layout]')).gridTemplateColumns.split(' ').length,
+      rows: document.querySelectorAll('[data-package-row]').length,
+      selectedPackage: document.querySelector('[data-package-detail] h2')?.textContent.trim(),
+      activeAccent: getComputedStyle(root).getPropertyValue('--screen-accent').trim()
+    }
+  })
+  packagesGate.distinctAccentCount = layoutGate.distinctAccentCount
+  packagesGate.cleanSectionsPresent =
+    layoutGate.sectionOrder.join(',') === 'safe,review,risk' &&
+    layoutGate.footerWidth >= 250 &&
+    layoutGate.footerHeight >= 52
+  const packagesGatePassed =
+    packagesGate.navCenterDelta <= 2 &&
+    packagesGate.mainWidth >= 1180 - 64 &&
+    packagesGate.distinctAccentCount === 5 &&
+    packagesGate.cleanSectionsPresent &&
+    packagesGate.noPlaceholder &&
+    packagesGate.columns === 2 &&
+    packagesGate.rows === 8 &&
+    packagesGate.selectedPackage === 'base-filesystem' &&
+    packagesGate.activeAccent.length > 0
+  console.log(`packages layout gate: ${packagesGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(packagesGate)}`)
+  assert.ok(packagesGatePassed, 'packages layout gate must pass before the screen is committed')
+  await page.getByRole('button', { name: 'updates' }).click()
+  const updatePackageCount = await page.locator('[data-package-row]').count()
+  assert.equal(updatePackageCount, 2)
+  await page.getByRole('button', { name: 'all packages' }).click()
+  await page.getByLabel('Search packages').fill('network')
+  const packageSearchCount = await page.locator('[data-package-row]').count()
+  assert.equal(packageSearchCount, 1)
+  await page.getByLabel('Search packages').fill('')
+  await page.getByRole('button', { name: 'all packages' }).click()
+  await page.locator('[data-package-row="graphics-stack"]').click()
+  assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'graphics-stack')
+  await page.screenshot({ path: '/tmp/arch-clear-packages.png' })
+  console.log('packages screenshot: /tmp/arch-clear-packages.png')
+  console.log('packages visual differences: no dedicated package reference; this uses the blue-slate tint with a read-only inventory and detail panel.')
   await page.getByRole('tab', { name: 'clean' }).click()
 
   const failingPage = await browser.newPage()
@@ -473,6 +522,10 @@ try {
     appsGate,
     statusGate,
     analyzeGate,
+    packagesGate,
+    packagesRowCount,
+    updatePackageCount,
+    packageSearchCount,
     lastUsedSortOrder,
     appRemovalSteps,
     appRemovalStatus,

@@ -5,6 +5,7 @@
   import AppsScreen from './screens/Apps.svelte'
   import StatusScreen from './screens/Status.svelte'
   import AnalyzeScreen from './screens/Analyze.svelte'
+  import PackagesScreen from './parts/PackagesPart.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
@@ -67,7 +68,7 @@
   let service = null
   let demoMode = false
   $: primaryTabs = demoMode
-    ? ['clean', 'apps', 'status', 'analyze']
+    ? ['clean', 'apps', 'status', 'analyze', 'packages']
     : ['clean', 'analyze']
   let activeTab = 'clean'
   let selectedApps = []
@@ -88,7 +89,7 @@
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: totalSize = items.reduce((total, item) => total + item.size, 0)
-  $: if (!demoMode && ['apps', 'status'].includes(activeTab)) activeTab = 'clean'
+  $: if (!demoMode && ['apps', 'status', 'packages'].includes(activeTab)) activeTab = 'clean'
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
@@ -263,6 +264,8 @@
         <StatusScreen />
       {:else if activeTab === 'analyze'}
         <AnalyzeScreen />
+      {:else if activeTab === 'packages' && demoMode}
+        <PackagesScreen />
       {:else if activeTab === 'history'}
         <History />
       {:else}
