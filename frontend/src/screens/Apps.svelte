@@ -21,7 +21,11 @@
   let searchQuery = ''
   let expandedId = ''
   let selectedIds = new Set()
-  let checkedRows = new Set()
+  let detailsById = new Map()
+  let detail = null
+  let detailLoading = false
+  let ticked = new Set()
+  let removalItems = []
   let notice = ''
   let removalOpen = false
   let removalBusy = false
@@ -43,7 +47,12 @@
   $: selectedApps = applications.filter((app) => selectedIds.has(app.ID))
   $: selectedSize = selectedApps.reduce((total, app) => total + (app.Size || 0), 0)
   $: uninstallable = selectedApps.filter((app) => app.Package)
-  $: removalItems = (removalPreview?.Packages || []).map((pkg) => ({ path: pkg.Name, size: displaySize(pkg.Size) }))
+  $: tickedRows = detail ? detail.Rows.filter((row) => ticked.has(row.Path)) : []
+  $: removesSize = tickedRows.reduce((total, row) => total + row.Size, 0)
+  $: moreSize = detail ? detail.Rows.filter((row) => !ticked.has(row.Path)).reduce((total, row) => total + row.Size, 0) : 0
+  $: headerParts = detail
+    ? [detail.Version, detail.Size > 0 ? displaySize(detail.Size) : '', activeLabel(detail.Active)].filter(Boolean)
+    : []
 
   function chooseSort(key) {
     if (sortBy === key) sortDescending = !sortDescending
@@ -62,89 +71,134 @@
     notice = ''
   }
 
-  function expand(app) {
-    expandedId = expandedId === app.ID ? '' : app.ID
+  async function expand(app) {
+    if (expandedId === app.ID) {
+      expandedId = ''
+      return
+    }
+    expandedId = app.ID
+    detail = detailsById.get(app.ID) || null
     if (!selectedIds.has(app.ID)) {
       const next = new Set(selectedIds)
       next.add(app.ID)
       selectedIds = next
     }
     notice = ''
+    if (detail) {
+      resetTicked()
+      return
+    }
+    detailLoading = true
+    try {
+      if (!service?.AppDetails) throw new Error('the app details service is unavailable')
+      detail = await service.AppDetails(app.ID)
+      detailsById.set(app.ID, detail)
+      resetTicked()
+    } catch (cause) {
+      notice = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      detailLoading = false
+    }
+  }
+
+  function resetTicked() {
+    ticked = new Set((detail?.Rows || []).filter((row) => row.Default).map((row) => row.Path))
+  }
+
+  function activeLabel(unix) {
+    if (!unix) return ''
+    const days = Math.floor((Date.now() / 1000 - unix) / 86400)
+    if (days <= 0) return 'active today'
+    return `active ${days} day${days === 1 ? '' : 's'} ago`
+  }
+
+  function toggleTick(path) {
+    const next = new Set(ticked)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    ticked = next
+  }
+
+  function headerState() {
+    if (!detail) return 'off'
+    const rows = detail.Rows.filter((row) => row.Tier !== 'speculative' && !row.NoAccess && !row.InUse)
+    const on = rows.filter((row) => ticked.has(row.Path)).length
+    if (on === 0) return 'off'
+    return on === rows.length ? 'on' : 'mixed'
+  }
+
+  function toggleHeader() {
+    if (!detail) return
+    const rows = detail.Rows.filter((row) => row.Tier !== 'speculative' && !row.NoAccess && !row.InUse)
+    ticked = headerState() === 'on' ? new Set() : new Set(rows.map((row) => row.Path))
+  }
+
+  function tickDataRows() {
+    if (!detail) return
+    const wanted = new Set(['config', 'cache', 'app data', 'logs', 'possible leftover'])
+    const next = new Set(ticked)
+    for (const row of detail.Rows) {
+      if (wanted.has(row.Label) && !row.NoAccess && !row.InUse) next.add(row.Path)
+    }
+    ticked = next
+  }
+
+  function shortPath(path) {
+    const home = detail?.Home || ''
+    const shown = home && path.startsWith(home) ? `~${path.slice(home.length)}` : path
+    return shown
+  }
+
+  function middleEllipsis(path, max = 64) {
+    if (path.length <= max) return path
+    return `${path.slice(0, 28)}…${path.slice(-32)}`
+  }
+
+  function rowSize(row) {
+    if (row.Size > 0) return displaySize(row.Size)
+    return row.Empty ? 'empty' : '?'
   }
 
   function clearSelection() {
     selectedIds = new Set()
     expandedId = ''
-    checkedRows = new Set()
+    ticked = new Set()
     notice = ''
   }
 
-  function removalRows(app) {
-    const rows = []
-    if (app.DesktopFile) {
-      rows.push({ key: 'desktop', label: 'desktop entry', path: app.DesktopFile, size: 'file' })
-    }
-    if (app.Package) {
-      rows.push({ key: 'package', label: 'package files', path: app.Package, size: displaySize(app.Size || 0) })
-    }
-    return rows
-  }
-
-  function rowKey(app, row) {
-    return `${app.ID}:${row.key}`
-  }
-
-  function rowChecked(app, row) {
-    return checkedRows.has(rowKey(app, row))
-  }
-
-  function toggleRow(app, row) {
-    const key = rowKey(app, row)
-    const next = new Set(checkedRows)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    checkedRows = next
-  }
-
   async function requestRemoval() {
-    if (!selectedIds.size) return
-    const names = [...new Set(uninstallable.map((app) => app.Package))]
-    if (!names.length) {
-      notice = 'no package is attached to this selection'
-      return
-    }
+    if (!tickedRows.length) return
+    removalItems = tickedRows.map((row) => ({ path: row.Path, size: rowSize(row) }))
     removalOpen = true
-    removalBusy = true
     removalRunning = false
     removalError = ''
-    removalPreview = null
-    notice = selectedIds.size > names.length ? `${selectedIds.size - names.length} apps have no package attached` : ''
-    try {
-      if (!service?.PreviewPackageRemoval) throw new Error('the package removal service is unavailable')
-      removalPreview = await service.PreviewPackageRemoval(names)
-    } catch (cause) {
-      removalError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
-    } finally {
-      removalBusy = false
-    }
   }
 
   async function confirmRemoval() {
-    if (!removalPreview || removalRunning) return
+    if (!tickedRows.length || removalRunning) return
     removalRunning = true
     removalError = ''
-    const names = removalPreview.Packages.map((pkg) => pkg.Name)
-    const count = names.length
+    const rows = tickedRows
+    const packages = [...new Set(rows.filter((row) => row.Kind === 'pacman' || row.Kind === 'flatpak').map((row) => row.Package))]
+    const files = rows.filter((row) => row.Kind === 'file').map((row) => row.Path)
     try {
-      const result = await service.ExecutePackageRemoval(names, removalPreview.PlanHash)
-      if (result.PlanHash !== removalPreview.PlanHash) throw new Error('the package selection changed, review it again')
-      if (!result.Finished) throw new Error('package removal did not finish')
-      const skipped = result.Steps?.[0]?.Status === 'skipped'
+      if (packages.length) {
+        const preview = await service.PreviewPackageRemoval(packages)
+        await service.ExecutePackageRemoval(packages, preview.PlanHash)
+      }
+      if (files.length) {
+        const preview = await service.PreviewLeftovers(files)
+        await service.ExecuteLeftovers(files, preview.PlanHash)
+      }
+      await service.ForgetApp(expandedId)
+      detailsById.delete(expandedId)
       removalOpen = false
-      removalPreview = null
-      clearSelection()
       await load()
-      notice = skipped ? 'demo mode, nothing is removed' : `removed ${count} ${count === 1 ? 'package' : 'packages'}`
+      if (expandedId) {
+        detail = await service.AppDetails(expandedId)
+        detailsById.set(expandedId, detail)
+        resetTicked()
+      }
     } catch (cause) {
       removalError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
@@ -219,7 +273,7 @@
               </span>
               <span class="app-copy">
                 <strong>{app.Name}</strong>
-                <span>{app.Version || 'version unknown'} · {app.Size ? displaySize(app.Size) : 'size unavailable'}</span>
+                <span>{[app.Version, app.Size ? displaySize(app.Size) : ''].filter(Boolean).join(' · ') || app.Source}</span>
               </span>
             </button>
             <input
@@ -233,22 +287,68 @@
 
           {#if expandedId === app.ID}
             <div class="app-expanded" data-app-expanded>
-              <p class="removes-line">
-                removes {app.Size ? displaySize(app.Size) : 'unknown'} · {Math.max(0, removalRows(app).length - 1)} more to review
-              </p>
-              <p class="ready-line">ready to remove</p>
-              {#each removalRows(app) as row (row.key)}
-                <label class="removal-row" data-removal-row={row.key}>
+              {#if detailLoading}
+                <p class="expanded-state">reading application files…</p>
+              {:else if detail}
+                <header class="expanded-header">
+                  <span class="expanded-icon" aria-hidden="true">
+                    {#if app.Icon && app.Icon.startsWith('data:')}
+                      <img src={app.Icon} alt="" />
+                    {:else}
+                      <Icon name="icon-neutral" size={22} />
+                    {/if}
+                  </span>
+                  <span class="expanded-copy">
+                    <strong>{detail.Name}</strong>
+                    {#if headerParts.length}<span>{headerParts.join(' · ')}</span>{/if}
+                  </span>
+                  <span class="expanded-removes">
+                    removes {displaySize(removesSize)}{moreSize > 0 ? ` · ${displaySize(moreSize)} more to review` : ''}
+                  </span>
+                  <button type="button" class="expanded-caret" aria-label="collapse" on:click={() => (expandedId = '')}>⌃</button>
                   <input
                     type="checkbox"
-                    checked={rowChecked(app, row)}
-                    on:change={() => toggleRow(app, row)}
+                    class="expanded-checkbox"
+                    aria-label={`Select removable rows for ${detail.Name}`}
+                    checked={headerState() === 'on'}
+                    indeterminate={headerState() === 'mixed'}
+                    on:change={toggleHeader}
                   />
-                  <span class="removal-label">{row.label}</span>
-                  <code>{row.path}</code>
-                  <span class="removal-size">{row.size}</span>
-                </label>
-              {/each}
+                </header>
+
+                <div class="leftover-scroll">
+                  <p class="row-caption">ready to remove</p>
+                  {#each detail.Rows.filter((row) => row.Tier !== 'speculative') as row (row.Path)}
+                    <label class="leftover-row" data-leftover-row={row.Path}>
+                      <input
+                        type="checkbox"
+                        checked={ticked.has(row.Path)}
+                        disabled={row.NoAccess || Boolean(row.InUse)}
+                        title={row.NoAccess ? 'no access' : row.InUse ? `in use by ${row.InUse}` : undefined}
+                        on:change={() => toggleTick(row.Path)}
+                      />
+                      <span class="leftover-label">{row.Label}</span>
+                      <code class="leftover-path" title={row.Path}>{middleEllipsis(shortPath(row.Path))}</code>
+                      <span class="leftover-size">{rowSize(row)}</span>
+                    </label>
+                  {/each}
+                  {#if detail.Rows.some((row) => row.Tier === 'speculative')}
+                    <p class="row-caption">more to review</p>
+                    {#each detail.Rows.filter((row) => row.Tier === 'speculative') as row (row.Path)}
+                      <label class="leftover-row" data-leftover-row={row.Path}>
+                        <input type="checkbox" checked={ticked.has(row.Path)} on:change={() => toggleTick(row.Path)} />
+                        <span class="leftover-label">{row.Label}</span>
+                        <code class="leftover-path" title={row.Path}>{middleEllipsis(shortPath(row.Path))}</code>
+                        <span class="leftover-size">{rowSize(row)}</span>
+                      </label>
+                    {/each}
+                  {/if}
+                </div>
+
+                <p class="expanded-note">permanent: files are removed, not trashed</p>
+              {:else}
+                <p class="expanded-state">{notice || 'no details'}</p>
+              {/if}
             </div>
           {/if}
         </article>
@@ -275,16 +375,26 @@
     {#if notice}
       <span class="apps-notice" role="status">{notice}</span>
     {/if}
+    {#if expandedId && detail}
+      <label class="also-data">
+        <input type="checkbox" on:change={tickDataRows} />
+        also remove data
+      </label>
+    {/if}
     <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size} title={selectedIds.size ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
-    <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
+    {#if expandedId && tickedRows.length}
+      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">remove {tickedRows.length}</button>
+    {:else}
+      <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
+    {/if}
   </footer>
 
   {#if removalOpen}
     <Confirm
       items={removalItems}
-      totalSize={displaySize(removalPreview?.TotalSize || 0)}
-      action={`remove ${removalPreview?.Packages.length || 0} packages`}
-      busy={removalBusy || removalRunning}
+      totalSize={`${removalItems.length} items`}
+      action={`remove ${removalItems.length}`}
+      busy={removalRunning}
       error={removalError}
       onCancel={() => (removalOpen = false)}
       onConfirm={confirmRemoval}
@@ -484,58 +594,180 @@
 
   .app-expanded {
     margin: 0 12px 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    padding: 16px 24px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    animation: expand 200ms var(--easing);
   }
 
-  .removes-line {
-    margin: 0 0 10px;
+  @keyframes expand {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  .expanded-state {
+    margin: 0;
     color: var(--ink-text-dim);
-    font: 11px var(--font-num);
+    font: 12px var(--font-ui);
   }
 
-  .ready-line {
-    margin: 0 0 6px;
-    color: var(--ink-text);
-    font: 500 11px var(--font-ui);
-    text-transform: lowercase;
-  }
-
-  .removal-row {
-    display: grid;
-    grid-template-columns: 18px 128px minmax(0, 1fr) auto;
+  .expanded-header {
+    display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 34px;
-    border-top: 1px solid var(--ink-hairline);
-    cursor: pointer;
+    min-height: 48px;
   }
 
-  .removal-row input {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--pill-white);
-  }
-
-  .removal-label {
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
-  }
-
-  .removal-row code {
+  .expanded-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
     overflow: hidden;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: var(--ink-card);
+    color: var(--screen-accent);
+  }
+
+  .expanded-icon img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+  }
+
+  .expanded-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .expanded-copy strong {
     color: var(--ink-text);
+    font: 600 15px var(--font-ui);
+  }
+
+  .expanded-copy span {
+    overflow: hidden;
+    color: var(--ink-text-dim);
     font: 11px var(--font-num);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .removal-size {
+  .expanded-removes {
+    margin-left: auto;
     color: var(--ink-text-dim);
-    font: 10px var(--font-num);
+    font: 11px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .expanded-caret {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 14px var(--font-ui);
+  }
+
+  .expanded-caret:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--ink-text);
+  }
+
+  .expanded-checkbox {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--screen-accent);
+    cursor: pointer;
+  }
+
+  .leftover-scroll {
+    max-height: 432px;
+    margin-top: 12px;
+    padding-right: 16px;
+    overflow-y: auto;
+  }
+
+  .row-caption {
+    margin: 8px 0 4px;
+    color: var(--ink-text);
+    font: 600 14px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .leftover-row {
+    display: grid;
+    grid-template-columns: 16px 160px minmax(0, 1fr) 96px;
+    align-items: center;
+    gap: 12px;
+    height: 36px;
+    border-top: 1px solid var(--ink-hairline);
+    cursor: pointer;
+  }
+
+  .leftover-row input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--screen-accent);
+    cursor: pointer;
+  }
+
+  .leftover-row input:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .leftover-label {
+    color: var(--ink-text);
+    font: 600 13px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .leftover-path {
+    overflow: hidden;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-num);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leftover-size {
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+    text-align: right;
+  }
+
+  .expanded-note {
+    margin: 12px 0 0;
+    color: var(--ink-text-faint);
+    font: 11px var(--font-ui);
+  }
+
+  .also-data {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+    cursor: pointer;
+  }
+
+  .also-data input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--screen-accent);
   }
 
   .apps-footer {
