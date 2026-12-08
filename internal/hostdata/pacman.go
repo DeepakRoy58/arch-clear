@@ -24,6 +24,7 @@ type Package struct {
 	UpdateAvailable bool
 	UpdateVersion   string
 	Orphan          bool
+	Foreign         bool
 }
 
 func Packages() ([]Package, error) {
@@ -48,14 +49,37 @@ func Packages() ([]Package, error) {
 		orphanNames[name] = true
 	}
 
+	foreign, err := runPacmanQuery("-Qm")
+	if err != nil {
+		return nil, err
+	}
+	foreignNames := make(map[string]bool)
+	for _, name := range strings.Fields(foreign) {
+		foreignNames[name] = true
+	}
+
 	for index := range packages {
 		packages[index].UpdateVersion, packages[index].UpdateAvailable = updateVersions[packages[index].Name]
 		packages[index].Orphan = orphanNames[packages[index].Name]
+		packages[index].Foreign = foreignNames[packages[index].Name]
 	}
 	sort.Slice(packages, func(i, j int) bool {
 		return packages[i].Name < packages[j].Name
 	})
 	return packages, nil
+}
+
+// normalizeInstallReason maps pacman's sentence to a short lowercase word.
+func normalizeInstallReason(value string) string {
+	lower := strings.ToLower(value)
+	switch {
+	case strings.Contains(lower, "explicit"):
+		return "explicit"
+	case strings.Contains(lower, "depend"):
+		return "dependency"
+	default:
+		return "unknown"
+	}
 }
 
 func runPacman(args ...string) (string, error) {
@@ -130,7 +154,7 @@ func parsePackageInfo(output string) []Package {
 				current.Dependencies = strings.Fields(value)
 			}
 		case "Install Reason":
-			current.InstallReason = value
+			current.InstallReason = normalizeInstallReason(value)
 		}
 	}
 	flush()
