@@ -47,9 +47,9 @@
   --tint-analyze-bottom: #060708;
   --tint-analyze-glow: rgba(255, 255, 255, 0.045);
   --tint-analyze-accent: #DDA55C;
-  --tint-status-top: #111214;
-  --tint-status-bottom: #060708;
-  --tint-status-glow: rgba(255, 255, 255, 0.045);
+  --tint-status-top: #2B2815;
+  --tint-status-bottom: #1C1A0C;
+  --tint-status-glow: rgba(205, 191, 99, 0.10);
   --tint-status-accent: #CDBF63;
   --tint-history-settings-top: #1B1C20;
   --tint-history-settings-bottom: #121316;

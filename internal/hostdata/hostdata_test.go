@@ -3,6 +3,8 @@ package hostdata
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -143,4 +145,74 @@ func countPackages(packages []Package, match func(Package) bool) int {
 		}
 	}
 	return count
+}
+
+func writeFakeProc(t *testing.T, root string, pid, ppid int, comm, exe, cmdline string, rssPages int) {
+	t.Helper()
+	dir := filepath.Join(root, strconv.Itoa(pid))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fields := make([]string, 22)
+	for index := range fields {
+		fields[index] = "0"
+	}
+	fields[0] = "S"
+	fields[1] = strconv.Itoa(ppid)
+	fields[11] = "1"
+	fields[12] = "1"
+	fields[21] = strconv.Itoa(rssPages)
+	stat := strconv.Itoa(pid) + " (" + comm + ") " + strings.Join(fields, " ")
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if exe != "" {
+		if err := os.Symlink(exe, filepath.Join(dir, "exe")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cmdline"), []byte(strings.ReplaceAll(cmdline, " ", "\x00")+"\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGroupProcessesJoinsBrowserChildrenAndSumsMemory(t *testing.T) {
+	procRoot := t.TempDir()
+	exe := "/usr/lib/chromium/chromium"
+	writeFakeProc(t, procRoot, 100, 1, "chromium", exe, "chromium --browser", 100)
+	writeFakeProc(t, procRoot, 200, 100, "chromium", exe, "chromium --type=renderer", 50)
+	writeFakeProc(t, procRoot, 300, 200, "chromium", exe, "chromium --type=gpu", 25)
+	writeFakeProc(t, procRoot, 400, 1, "bash", "/usr/bin/bash", "bash", 5)
+
+	details, err := readProcessDetailsAt(procRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []appEntry{{Key: "/apps/chromium.desktop", Name: "Chromium", Icon: "data:image/png;base64,AA==", Names: []string{"chromium"}}}
+	groups := groupProcesses(details, entries)
+
+	var browser *AppGroup
+	for index := range groups {
+		if groups[index].Name == "Chromium" {
+			browser = &groups[index]
+		}
+	}
+	if browser == nil {
+		t.Fatalf("no chromium group in %+v", groups)
+	}
+	pageSize := uint64(os.Getpagesize())
+	if browser.Count != 3 || browser.MemoryBytes != 175*pageSize {
+		t.Fatalf("chromium group = %+v, want 3 processes and summed memory", browser)
+	}
+	if browser.MainPID != 100 || browser.Icon == "" {
+		t.Fatalf("chromium main pid or icon = %+v", browser)
+	}
+	for _, group := range groups {
+		if group.Name == "bash" && group.Kind != "process" {
+			t.Fatalf("bash kind = %q, want process", group.Kind)
+		}
+		if strings.HasPrefix(group.Name, "chrom") && group.Name != "Chromium" {
+			t.Fatalf("truncated comm leaked as a name: %q", group.Name)
+		}
+	}
 }

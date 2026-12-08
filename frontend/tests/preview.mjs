@@ -101,8 +101,30 @@ const analysis = {
   Truncated: false
 }
 
+const statusFixture = {
+  CollectedAt: '2026-12-08T10:00:00Z',
+  CPUPercent: 23.4,
+  CPUCores: 8,
+  MemoryUsedBytes: 8 * 1024 ** 3,
+  MemoryTotalBytes: 16 * 1024 ** 3,
+  SwapUsedBytes: 0,
+  SwapTotalBytes: 0,
+  DiskUsedBytes: 100 * 1024 ** 3,
+  DiskTotalBytes: 400 * 1024 ** 3,
+  LoadAverage: [0.8, 0.6, 0.4],
+  UptimeSeconds: 3600,
+  ProcessCount: 300,
+  NetworkRxKiBPerSecond: 12,
+  NetworkTxKiBPerSecond: 3,
+  AppGroups: [
+    { Key: 'app:firefox', Name: 'Firefox', Icon: iconURI, Kind: 'app', MainPID: 100, PIDs: [100, 200], Count: 2, MemoryBytes: 2 * 1024 ** 3, CPUPercent: 83.2, Command: '/usr/lib/firefox/firefox', Executable: '/usr/lib/firefox' },
+    { Key: 'app:editor', Name: 'Editor', Icon: '', Kind: 'app', MainPID: 300, PIDs: [300], Count: 1, MemoryBytes: 400 * 1024 ** 2, CPUPercent: 12.5, Command: '/usr/bin/editor', Executable: '/usr/bin/editor' },
+    { Key: 'process:bash', Name: 'bash', Icon: '', Kind: 'process', MainPID: 400, PIDs: [400], Count: 1, MemoryBytes: 20 * 1024 ** 2, CPUPercent: 0.3, Command: 'bash', Executable: '/usr/bin/bash' }
+  ]
+}
+
 function stubService(config) {
-  const { cleanRows, apps, packages = [], analysis, fail } = config
+  const { cleanRows, apps, packages = [], analysis, status, fail } = config
   const state = { removed: false, cleanupCall: null, packageCall: null, uninstalled: new Set() }
   state.settings = {
     ReviewItems: 'trash',
@@ -204,9 +226,8 @@ function stubService(config) {
           return state.settings
         },
         ClearHistory: async () => {},
-        SystemStatus: async () => {
-          throw new Error('status fixture is not used')
-        },
+        SystemStatus: async () => status,
+        OpenPath: async () => {},
         AnalyzeHome: async () => analysis
       }
     }
@@ -240,7 +261,7 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') pageErrors.push(message.text())
   })
-  await page.addInitScript(stubService, { cleanRows, apps, packages, analysis, fail: false })
+  await page.addInitScript(stubService, { cleanRows, apps, packages, analysis, status: statusFixture, fail: false })
   await page.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await page.waitForSelector('[data-clean-row]')
 
@@ -450,8 +471,77 @@ try {
   assert.ok(Object.values(overflow).every((entry) => entry.page <= 0 && entry.main <= 0), `settings overflow: ${JSON.stringify(overflow)}`)
   console.log(`settings overflow: PASS ${JSON.stringify(overflow)}`)
 
+  await page.getByRole('button', { name: 'settings' }).click()
+  await page.getByRole('tab', { name: 'status' }).click()
+  try {
+    await page.waitForSelector('[data-process-row]', { timeout: 5000 })
+  } catch (error) {
+    console.log('STATUS DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
+    throw error
+  }
+  await page.waitForFunction(() => document.querySelectorAll('[data-process-row]').length === 3)
+  const statusGate = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-process-row]')]
+    const names = rows.map((row) => row.getAttribute('data-process-row'))
+    const iconOk = rows.every((row) => {
+      const img = row.querySelector('.process-icon img')
+      const svg = row.querySelector('.process-icon svg')
+      return (img && img.naturalWidth > 0) || svg
+    })
+    const iconCount = rows.filter((row) => row.querySelector('.process-icon img, .process-icon svg')).length
+    const heavy = rows.find((row) => row.getAttribute('data-process-row') === 'Firefox')
+    const tick = heavy.querySelector('.heavy-tick')
+    const bar = heavy.querySelector('.cpu-bar')
+    const barFill = heavy.querySelector('.cpu-bar > span')
+    const barBox = bar.getBoundingClientRect()
+    const value = heavy.querySelector('.process-cpu > span:last-child')
+    const number = document.querySelector('.status-value strong')
+    const unit = document.querySelector('.status-value span')
+    const baselineOf = (element) => {
+      const probe = document.createElement('span')
+      probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'
+      element.appendChild(probe)
+      const value = probe.getBoundingClientRect().bottom
+      probe.remove()
+      return value
+    }
+    const unitBaselineDelta = Math.abs(baselineOf(unit) - baselineOf(number))
+    const tint = getComputedStyle(document.querySelector('.screen-tint.status')).backgroundImage
+    return {
+      rowCount: rows.length,
+      uniqueNames: new Set(names).size === names.length,
+      names,
+      iconOk,
+      iconCount,
+      headerLabels: [...document.querySelectorAll('.process-panel thead th')].map((th) => th.innerText.trim().toLowerCase()).filter(Boolean),
+      rowHeight: rows[0].getBoundingClientRect().height,
+      bar: [barBox.width, barBox.height],
+      tick: tick ? getComputedStyle(tick).backgroundColor : '',
+      barColor: getComputedStyle(barFill).backgroundColor,
+      valueColor: getComputedStyle(value).color,
+      unitBaselineDelta: Number(unitBaselineDelta.toFixed(2)),
+      unitFontSize: getComputedStyle(unit).fontSize,
+      olive: tint.includes('rgb(43, 40, 21)') && tint.includes('rgb(28, 26, 12)')
+    }
+  })
+  const statusGatePassed =
+    statusGate.rowCount === 3 &&
+    statusGate.uniqueNames &&
+    statusGate.iconOk &&
+    statusGate.iconCount === 3 &&
+    ['name', 'mem', '% cpu', 'pid'].every((label) => statusGate.headerLabels.some((header) => header.startsWith(label))) &&
+    Math.abs(statusGate.rowHeight - 34) < 1 &&
+    statusGate.bar[0] === 36 && statusGate.bar[1] === 4 &&
+    statusGate.tick === 'rgb(229, 83, 75)' &&
+    statusGate.barColor === 'rgb(229, 83, 75)' &&
+    statusGate.unitBaselineDelta <= 2 &&
+    statusGate.unitFontSize === '14px' &&
+    statusGate.olive
+  console.log(`status gate: ${statusGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(statusGate)}`)
+  assert.ok(statusGatePassed, 'status gate must pass')
+
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
-  await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, fail: true })
+  await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, status: statusFixture, fail: true })
   await errorPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await errorPage.waitForSelector('[data-clean-row]')
   await errorPage.locator('[data-clean-row]').first().locator('.row-copy').click()

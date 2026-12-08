@@ -140,6 +140,27 @@ func (s *Service) StateInfo() StatePaths {
 	return info
 }
 
+// OpenPath opens an existing absolute directory in the file manager.
+func (s *Service) OpenPath(path string) error {
+	clean := filepath.Clean(path)
+	if !filepath.IsAbs(clean) || clean != path {
+		return errors.New("path must be a clean absolute path")
+	}
+	info, err := os.Lstat(clean)
+	if err != nil {
+		return fmt.Errorf("open path: %w", err)
+	}
+	if !info.IsDir() {
+		clean = filepath.Dir(clean)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "xdg-open", clean).Start(); err != nil {
+		return fmt.Errorf("open path: %w", err)
+	}
+	return nil
+}
+
 // License is the project license shown in about.
 func (s *Service) License() string {
 	return "mit"

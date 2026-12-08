@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -30,6 +29,7 @@ type SystemStatus struct {
 	NetworkRxKiBPerSecond float64
 	NetworkTxKiBPerSecond float64
 	Processes             []Process
+	AppGroups             []AppGroup
 }
 
 // Process contains current memory use and CPU use over the sampling interval.
@@ -45,10 +45,6 @@ type cpuCounters struct {
 	total uint64
 }
 
-type processCounters struct {
-	process Process
-	ticks   uint64
-}
 
 func Snapshot() (SystemStatus, error) {
 	beforeCPU, err := readCPUCounters()
@@ -121,6 +117,7 @@ func Snapshot() (SystemStatus, error) {
 		NetworkRxKiBPerSecond: float64(difference(afterNetwork.rx, beforeNetwork.rx)) / 1024 / elapsedSeconds,
 		NetworkTxKiBPerSecond: float64(difference(afterNetwork.tx, beforeNetwork.tx)) / 1024 / elapsedSeconds,
 		Processes:             compareProcesses(beforeProcesses, afterProcesses, totalDelta),
+		AppGroups:             groupProcesses(afterProcesses, loadAppEntries()),
 	}
 	return result, nil
 }
@@ -188,28 +185,10 @@ func readNetworkCounters() (networkCounters, error) {
 	return counters, nil
 }
 
-func readProcesses() (map[int]processCounters, error) {
-	entries, err := os.ReadDir("/proc")
+func readProcesses() (map[int]processDetail, error) {
+	processes, err := readProcessDetailsAt("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("read process table: %w", err)
-	}
-	processes := make(map[int]processCounters)
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || !entry.IsDir() {
-			continue
-		}
-		line, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
-		if err != nil {
-			continue
-		}
-		process, ticks, err := parseProcessStat(string(line))
-		if err != nil {
-			continue
-		}
-		process.PID = pid
-		process.MemoryBytes *= uint64(os.Getpagesize())
-		processes[pid] = processCounters{process: process, ticks: ticks}
 	}
 	return processes, nil
 }
@@ -351,16 +330,18 @@ func readHomeDisk() (uint64, uint64, error) {
 	return total - available, total, nil
 }
 
-func compareProcesses(before, after map[int]processCounters, totalDelta uint64) []Process {
+func compareProcesses(before, after map[int]processDetail, totalDelta uint64) []Process {
 	processes := make([]Process, 0, len(after))
 	for pid, current := range after {
-		process := current.process
+		process := current.Process
 		if previous, found := before[pid]; found {
 			tickDelta := difference(current.ticks, previous.ticks)
 			if totalDelta > 0 {
 				process.CPUPercent = 100 * float64(tickDelta) * float64(runtime.NumCPU()) / float64(totalDelta)
 			}
 		}
+		current.CPUPercent = process.CPUPercent
+		after[pid] = current
 		processes = append(processes, process)
 	}
 	sort.Slice(processes, func(i, j int) bool {
