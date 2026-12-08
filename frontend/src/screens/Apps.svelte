@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
   import Icon from '../icons/Icon.svelte'
+  import Confirm from '../parts/Confirm.svelte'
 
   export let service
 
@@ -23,6 +24,11 @@
   let checkedRows = new Set()
   let alsoData = false
   let notice = ''
+  let removalOpen = false
+  let removalBusy = false
+  let removalRunning = false
+  let removalError = ''
+  let removalPreview = null
 
   $: visibleApps = applications.filter((app) =>
     !searchQuery || app.Name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -37,6 +43,8 @@
   })
   $: selectedApps = applications.filter((app) => selectedIds.has(app.ID))
   $: selectedSize = selectedApps.reduce((total, app) => total + (app.Size || 0), 0)
+  $: uninstallable = selectedApps.filter((app) => app.Package && app.Source === 'pacman')
+  $: removalItems = (removalPreview?.Packages || []).map((pkg) => ({ path: pkg.Name, size: displaySize(pkg.Size) }))
 
   function chooseSort(key) {
     if (sortBy === key) sortDescending = !sortDescending
@@ -102,12 +110,50 @@
     checkedRows = next
   }
 
-  function removeSelected() {
-    const count = selectedIds.size
-    if (!count) return
-    applications = applications.filter((app) => !selectedIds.has(app.ID))
-    clearSelection()
-    notice = `removed ${count} ${count === 1 ? 'app' : 'apps'} from this view`
+  async function requestRemoval() {
+    if (!selectedIds.size) return
+    const names = [...new Set(uninstallable.map((app) => app.Package))]
+    if (!names.length) {
+      notice = 'no pacman package is attached to this selection'
+      return
+    }
+    removalOpen = true
+    removalBusy = true
+    removalRunning = false
+    removalError = ''
+    removalPreview = null
+    notice = selectedIds.size > names.length ? `${selectedIds.size - names.length} apps have no pacman package` : ''
+    try {
+      if (!service?.PreviewPackageRemoval) throw new Error('the package removal service is unavailable')
+      removalPreview = await service.PreviewPackageRemoval(names)
+    } catch (cause) {
+      removalError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      removalBusy = false
+    }
+  }
+
+  async function confirmRemoval() {
+    if (!removalPreview || removalRunning) return
+    removalRunning = true
+    removalError = ''
+    const names = removalPreview.Packages.map((pkg) => pkg.Name)
+    const count = names.length
+    try {
+      const result = await service.ExecutePackageRemoval(names, removalPreview.PlanHash)
+      if (result.PlanHash !== removalPreview.PlanHash) throw new Error('the package selection changed, review it again')
+      if (!result.Finished) throw new Error('package removal did not finish')
+      const skipped = result.Steps?.[0]?.Status === 'skipped'
+      removalOpen = false
+      removalPreview = null
+      clearSelection()
+      await load()
+      notice = skipped ? 'demo mode, nothing is removed' : `removed ${count} ${count === 1 ? 'package' : 'packages'}`
+    } catch (cause) {
+      removalError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      removalRunning = false
+    }
   }
 
   async function load() {
@@ -238,8 +284,20 @@
       also remove data
     </label>
     <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size}>clear selection</button>
-    <button type="button" class="remove-pill" on:click={removeSelected} disabled={!selectedIds.size}>remove {selectedIds.size}</button>
+    <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size}>remove {selectedIds.size}</button>
   </footer>
+
+  {#if removalOpen}
+    <Confirm
+      items={removalItems}
+      totalSize={displaySize(removalPreview?.TotalSize || 0)}
+      action={`remove ${removalPreview?.Packages.length || 0} packages`}
+      busy={removalBusy || removalRunning}
+      error={removalError}
+      onCancel={() => (removalOpen = false)}
+      onConfirm={confirmRemoval}
+    />
+  {/if}
 </section>
 
 <style>

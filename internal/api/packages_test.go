@@ -1,0 +1,122 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"arch-clear/internal/hostdata"
+)
+
+func withPackageFixture(t *testing.T, packages []hostdata.Package) {
+	t.Helper()
+	previous := installedPackages
+	installedPackages = func() ([]hostdata.Package, error) { return packages, nil }
+	t.Cleanup(func() { installedPackages = previous })
+}
+
+func TestPreviewPackageRemovalRejectsUnsafeSelections(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{
+		{Name: "linux", Size: 1},
+		{Name: "firefox", Size: 10},
+	})
+	service := NewService(nil)
+
+	for _, names := range [][]string{
+		{},
+		{"linux"},
+		{"missing"},
+		{"-rf"},
+		{"firefox", "firefox"},
+		{"../firefox"},
+	} {
+		if _, err := service.PreviewPackageRemoval(names); err == nil {
+			t.Fatalf("PreviewPackageRemoval(%v) accepted an unsafe selection", names)
+		}
+	}
+}
+
+func TestExecutePackageRemovalRunsPkexec(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{
+		{Name: "firefox", Size: 10},
+		{Name: "editor", Size: 20},
+	})
+	previousLookPath := lookPath
+	lookPath = func(string) (string, error) { return "/usr/bin/pkexec", nil }
+	t.Cleanup(func() { lookPath = previousLookPath })
+
+	var gotName string
+	var gotArgs []string
+	previousRun := runCommand
+	runCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		gotName = name
+		gotArgs = append([]string(nil), args...)
+		return []byte("ok"), nil
+	}
+	t.Cleanup(func() { runCommand = previousRun })
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+
+	service := NewService(nil)
+	preview, err := service.PreviewPackageRemoval([]string{"firefox", "editor"})
+	if err != nil {
+		t.Fatalf("PreviewPackageRemoval: %v", err)
+	}
+	if preview.TotalSize != 30 || len(preview.Packages) != 2 {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if preview.Packages[0].Name != "editor" || preview.Packages[1].Name != "firefox" {
+		t.Fatalf("preview packages must be sorted: %+v", preview.Packages)
+	}
+
+	result, err := service.ExecutePackageRemoval([]string{"firefox", "editor"}, preview.PlanHash)
+	if err != nil {
+		t.Fatalf("ExecutePackageRemoval: %v", err)
+	}
+	if !result.Finished || len(result.Steps) != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	if gotName != "pkexec" {
+		t.Fatalf("command = %q, want pkexec", gotName)
+	}
+	want := []string{"pacman", "-Rns", "--noconfirm", "--", "editor", "firefox"}
+	if strings.Join(gotArgs, " ") != strings.Join(want, " ") {
+		t.Fatalf("args = %v, want %v", gotArgs, want)
+	}
+}
+
+func TestExecutePackageRemovalRejectsChangedHash(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{{Name: "firefox", Size: 10}})
+	service := NewService(nil)
+	if _, err := service.ExecutePackageRemoval([]string{"firefox"}, "stale"); err == nil {
+		t.Fatal("ExecutePackageRemoval accepted a stale hash")
+	}
+}
+
+func TestExecutePackageRemovalSkipsInDemoMode(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{{Name: "firefox", Size: 10}})
+	called := false
+	previousRun := runCommand
+	runCommand = func(context.Context, string, ...string) ([]byte, error) {
+		called = true
+		return nil, errors.New("must not run")
+	}
+	t.Cleanup(func() { runCommand = previousRun })
+	t.Setenv("ARCH_CLEAR_DEMO", "1")
+
+	service := NewService(nil)
+	preview, err := service.PreviewPackageRemoval([]string{"firefox"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.ExecutePackageRemoval([]string{"firefox"}, preview.PlanHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("demo mode ran pkexec")
+	}
+	if len(result.Steps) != 1 || result.Steps[0].Status != "skipped" {
+		t.Fatalf("demo steps = %+v", result.Steps)
+	}
+}
