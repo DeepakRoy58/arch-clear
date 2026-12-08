@@ -204,7 +204,7 @@
       {:else if activeTab === 'status'}
         <StatusScreen {service} />
       {:else if activeTab === 'analyze'}
-        <AnalyzeScreen />
+        <AnalyzeScreen {service} />
       {:else if activeTab === 'packages'}
         <PackagesScreen {service} />
       {:else if activeTab === 'history'}

@@ -43,10 +43,17 @@
   --tint-apps-bottom: #1F1112;
   --tint-apps-glow: rgba(227, 145, 127, 0.10);
   --tint-apps-accent: #E3917F;
-  --tint-analyze-top: #111214;
-  --tint-analyze-bottom: #060708;
-  --tint-analyze-glow: rgba(255, 255, 255, 0.045);
+  --tint-analyze-top: #2B1E13;
+  --tint-analyze-bottom: #1C130B;
+  --tint-analyze-glow: rgba(221, 165, 92, 0.10);
   --tint-analyze-accent: #DDA55C;
+
+  --strata-1: #C0775A;
+  --strata-2: #C79A57;
+  --strata-3: #A58572;
+  --strata-4: #9A8190;
+  --strata-5: #8E9A7B;
+  --strata-6: #7F93A8;
   --tint-status-top: #2B2815;
   --tint-status-bottom: #1C1A0C;
   --tint-status-glow: rgba(205, 191, 99, 0.10);

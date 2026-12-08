@@ -228,7 +228,39 @@ function stubService(config) {
         ClearHistory: async () => {},
         SystemStatus: async () => status,
         OpenPath: async () => {},
-        AnalyzeHome: async () => analysis
+        AnalyzeHome: async () => analysis,
+        AnalyzeFolder: async (path) => {
+          if (!path) {
+            return {
+              Path: '/fixture/root',
+              Total: 8000000000,
+              FreeBytes: 92000000000,
+              Protected: false,
+              Reason: '',
+              Entries: [
+                { Name: '.cache', Path: '/fixture/root/.cache', Size: 4000000000, Files: 1200, IsDir: true },
+                { Name: 'Downloads', Path: '/fixture/root/Downloads', Size: 1500000000, Files: 40, IsDir: true },
+                { Name: 'Videos', Path: '/fixture/root/Videos', Size: 1000000000, Files: 12, IsDir: true },
+                { Name: 'Documents', Path: '/fixture/root/Documents', Size: 800000000, Files: 300, IsDir: true },
+                { Name: '.local', Path: '/fixture/root/.local', Size: 500000000, Files: 900, IsDir: true },
+                { Name: 'Pictures', Path: '/fixture/root/Pictures', Size: 150000000, Files: 200, IsDir: true },
+                { Name: 'Music', Path: '/fixture/root/Music', Size: 40000000, Files: 30, IsDir: true },
+                { Name: '.config', Path: '/fixture/root/.config', Size: 10000000, Files: 80, IsDir: true, Protected: true, Reason: 'protected system path' }
+              ]
+            }
+          }
+          return {
+            Path: path,
+            Total: 4000000000,
+            FreeBytes: 92000000000,
+            Protected: false,
+            Reason: '',
+            Entries: [
+              { Name: 'chromium', Path: `${path}/chromium`, Size: 3000000000, Files: 1000, IsDir: true },
+              { Name: 'mozilla', Path: `${path}/mozilla`, Size: 1000000000, Files: 200, IsDir: true }
+            ]
+          }
+        }
       }
     }
   }
@@ -331,17 +363,98 @@ try {
   const appsRowsAfterRemoval = await page.locator('[data-app-row]').count()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
+  await page.waitForSelector('[data-analysis-screen]')
   try {
-    await page.waitForSelector('[data-analysis-screen]', { timeout: 5000 })
+    await page.waitForSelector('[data-tile]', { timeout: 5000 })
   } catch (error) {
     console.log('ANALYZE DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
     throw error
   }
-  await page.waitForSelector('[data-strata-row]')
-  assert.equal(await page.locator('[data-strata-row]').count(), 2, 'analyze must render the strata rows')
-  assert.ok(await page.locator('[data-space-cell]').count() >= 2, 'analyze must render the space map')
-  await page.locator('[data-strata-row]').first().click()
-  assert.equal(await page.locator('[data-analysis-detail] h2').innerText(), '.cache')
+  const analyzeGate = await page.evaluate(() => {
+    const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+    const side = box('.analyze-side')
+    const row = box('[data-folder-row]')
+    const bar = box('.distribution-bar')
+    const map = box('[data-treemap]')
+    const footer = box('[data-analyze-footer]')
+    const tiles = [...document.querySelectorAll('[data-tile]')]
+    const rects = tiles.map((tile) => ({ key: tile.getAttribute('data-tile'), size: Number(tile.getAttribute('data-tile-size')), rect: tile.getBoundingClientRect(), style: getComputedStyle(tile) }))
+    const mapArea = map.width * map.height
+    const totalSize = rects.reduce((sum, tile) => sum + tile.size, 0)
+    const areaErrors = rects.map((tile) => Math.abs((tile.rect.width * tile.rect.height) / mapArea - tile.size / totalSize))
+    let overlaps = 0
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i].rect
+        const b = rects[j].rect
+        const width = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+        const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (width > 1 && height > 1) overlaps += 1
+      }
+    }
+    let minGap = Infinity
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i].rect
+        const b = rects[j].rect
+        const vertical = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (vertical <= 2) continue
+        const horizontal = Math.max(b.left - a.right, a.left - b.right)
+        if (horizontal >= 0) minGap = Math.min(minGap, horizontal)
+      }
+    }
+    const gradients = new Set(rects.map((tile) => tile.style.backgroundImage)).size
+    const text = document.body.innerText.toLowerCase()
+    const clipped = tiles.some((tile) => [...tile.querySelectorAll('strong, code')].some((node) => node.scrollWidth > node.clientWidth + 1))
+    return {
+      sideWidth: side.width,
+      folderRow: row.height,
+      barHeight: bar.height,
+      footerGap: footer.top - map.bottom,
+      radius: rects[0]?.style.borderRadius,
+      maxAreaError: Math.max(...areaErrors),
+      overlaps,
+      minGap: Math.round(minGap * 10) / 10,
+      gradients,
+      readOnly: text.includes('read only'),
+      clipped,
+      tileCount: tiles.length
+    }
+  })
+  const analyzeGatePassed =
+    Math.abs(analyzeGate.sideWidth - 270) < 1 &&
+    Math.abs(analyzeGate.folderRow - 52) < 1 &&
+    analyzeGate.barHeight === 12 &&
+    analyzeGate.footerGap <= 24 &&
+    analyzeGate.radius === '14px' &&
+    analyzeGate.maxAreaError <= 0.03 &&
+    analyzeGate.overlaps === 0 &&
+    analyzeGate.minGap >= 3.9 &&
+    analyzeGate.gradients >= 5 &&
+    !analyzeGate.readOnly &&
+    !analyzeGate.clipped
+  console.log(`analyze gate: ${analyzeGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(analyzeGate)}`)
+  assert.ok(analyzeGatePassed, 'analyze gate must pass')
+
+  for (const [width, height] of [[1180, 760], [920, 600]]) {
+    await page.setViewportSize({ width, height })
+    const overflow = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth - innerWidth,
+      main: (() => {
+        const main = document.querySelector('.analyze-main')
+        return main.scrollWidth - main.clientWidth
+      })()
+    }))
+    assert.ok(overflow.page <= 0 && overflow.main <= 0, `analyze overflow at ${width}x${height}: ${JSON.stringify(overflow)}`)
+    console.log(`analyze overflow ${width}x${height}: PASS ${JSON.stringify(overflow)}`)
+  }
+  await page.setViewportSize({ width: 1180, height: 760 })
+
+  await page.locator('[data-folder-row] .folder-main').first().click()
+  await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 2)
+  assert.equal(await page.locator('.analyze-breadcrumb').innerText().then((text) => text.includes('.cache')), true, 'breadcrumb must show the descended folder')
+  await page.locator('.up-button').click()
+  await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 8)
   assert.equal(pageErrors.length, 0, `analyze page errors: ${pageErrors.join('; ')}`)
 
   await page.getByRole('tab', { name: 'packages' }).click()

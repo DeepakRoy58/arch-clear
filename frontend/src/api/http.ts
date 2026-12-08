@@ -5,7 +5,7 @@ type Service = Record<string, (...args: unknown[]) => Promise<unknown>>
 
 const METHODS = [
   'DemoMode', 'FrontendReady', 'Scan', 'PreviewCleanup', 'ExecuteCleanup',
-  'Applications', 'Packages', 'SystemStatus', 'AnalyzeHome', 'History',
+  'Applications', 'Packages', 'SystemStatus', 'AnalyzeHome', 'AnalyzeFolder', 'History',
   'Settings', 'SaveSettings', 'ResetSettings', 'ClearHistory',
   'HealthReport', 'InstallDesktopEntry', 'OpenStateFolder', 'StateInfo',
   'License', 'BuildInfo', 'OpenPath', 'PreviewPackageRemoval', 'ExecutePackageRemoval'
