@@ -557,13 +557,15 @@ try {
 
   for (const [width, height] of [[1180, 760], [920, 600]]) {
     await page.setViewportSize({ width, height })
-    const overflow = await page.evaluate(() => ({
-      page: document.documentElement.scrollWidth - innerWidth,
-      main: (() => {
-        const main = document.querySelector('.analyze-main')
-        return main.scrollWidth - main.clientWidth
-      })()
-    }))
+    const overflow = await page.evaluate(() => {
+      const main = document.querySelector('.analyze-main')
+      const edge = main.getBoundingClientRect().right
+      const offenders = [...main.querySelectorAll('*')]
+        .filter((node) => node.getBoundingClientRect().right > edge + 1)
+        .slice(0, 6)
+        .map((node) => `${node.tagName.toLowerCase()}.${String(node.className).split(' ')[0] || ''} ${Math.round(node.getBoundingClientRect().right - edge)}`)
+      return { page: document.documentElement.scrollWidth - innerWidth, main: main.scrollWidth - main.clientWidth, offenders }
+    })
     assert.ok(overflow.page <= 0 && overflow.main <= 0, `analyze overflow at ${width}x${height}: ${JSON.stringify(overflow)}`)
     console.log(`analyze overflow ${width}x${height}: PASS ${JSON.stringify(overflow)}`)
   }
@@ -637,6 +639,9 @@ try {
     const control = card.querySelector('.setting-control').getBoundingClientRect()
     const copy = card.querySelector('.setting-copy').getBoundingClientRect()
     const segmented = card.querySelector('.segmented').getBoundingClientRect()
+    const thumb = card.querySelector('.segmented-thumb').getBoundingClientRect()
+    const activeTab = card.querySelector('.segmented button[aria-selected="true"]').getBoundingClientRect()
+    const thumbDelta = Math.max(Math.abs(thumb.left - activeTab.left), Math.abs(thumb.width - activeTab.width))
     return {
       titles,
       forbidden,
@@ -651,7 +656,8 @@ try {
       rowHeight: row.height,
       controlGap: Math.round(cardBox.right - control.right),
       labelGap: Math.round(control.left - copy.right),
-      segmentedHeight: segmented.height
+      segmentedHeight: segmented.height,
+      thumbDelta: Math.round(thumbDelta * 10) / 10
     }
   })
   const settingsGatePassed =
@@ -669,7 +675,8 @@ try {
     settingsGate.rowHeight >= 64 &&
     settingsGate.controlGap >= 24 && settingsGate.controlGap <= 25 &&
     settingsGate.labelGap >= 16 &&
-    settingsGate.segmentedHeight === 30
+    settingsGate.segmentedHeight === 30 &&
+    settingsGate.thumbDelta <= 1
   console.log(`settings gate: ${settingsGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(settingsGate)}`)
   assert.ok(settingsGatePassed, 'settings gate must pass')
 

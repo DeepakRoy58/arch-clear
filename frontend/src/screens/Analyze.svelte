@@ -933,9 +933,18 @@
   }
 
   .crumb {
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .places-button {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
     white-space: nowrap;
   }
 
@@ -1320,6 +1329,12 @@
 
   .context-menu button:disabled {
     opacity: 0.4;
+  }
+
+  @media (max-width: 1000px) {
+    .disk-meter {
+      display: none;
+    }
   }
 
   .disk-meter {
