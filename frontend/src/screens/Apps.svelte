@@ -22,7 +22,6 @@
   let expandedId = ''
   let selectedIds = new Set()
   let checkedRows = new Set()
-  let alsoData = false
   let notice = ''
   let removalOpen = false
   let removalBusy = false
@@ -87,9 +86,6 @@
     }
     if (app.Package) {
       rows.push({ key: 'package', label: 'package files', path: app.Package, size: displaySize(app.Size || 0) })
-    }
-    if (alsoData && app.Package) {
-      rows.push({ key: 'data', label: 'application data', path: `${app.Package} data`, size: 'varies' })
     }
     return rows
   }
@@ -279,10 +275,6 @@
     {#if notice}
       <span class="apps-notice" role="status">{notice}</span>
     {/if}
-    <label class="also-data">
-      <input type="checkbox" bind:checked={alsoData} />
-      also remove data
-    </label>
     <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size}>clear selection</button>
     <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size}>remove {selectedIds.size}</button>
   </footer>
@@ -598,23 +590,6 @@
     color: var(--screen-accent);
     font: 11px var(--font-ui);
     text-transform: lowercase;
-  }
-
-  .also-data {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-left: auto;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
-    cursor: pointer;
-  }
-
-  .also-data input {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--pill-white);
   }
 
   .clear-selection,

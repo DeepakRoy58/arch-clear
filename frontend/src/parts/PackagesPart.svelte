@@ -70,10 +70,6 @@
       </svg>
       <input aria-label="Search packages" bind:value={search} placeholder="name or description">
     </div>
-
-    <button class="add-to-cleanup-btn" style="margin-left: 16px; padding: 6px 12px; border: 1px solid var(--ink-hairline); border-radius: var(--radius-pill); background: var(--ink-card); color: var(--ink-text-dim); font: 11px var(--font-ui); text-transform: lowercase; cursor: pointer;" aria-label="add selected packages to cleanup">
-      add to cleanup
-    </button>
   </header>
 
   {#if error}

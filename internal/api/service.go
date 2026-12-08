@@ -8,6 +8,7 @@ import (
 
 	"arch-clear/internal/hostdata"
 	"arch-clear/internal/buildinfo"
+	"arch-clear/internal/oplog"
 	"arch-clear/internal/plan"
 	"arch-clear/internal/run"
 	"arch-clear/internal/scan/browser"
@@ -67,6 +68,15 @@ func (s *Service) DemoMode() bool {
 // BuildInfo returns the link-time build identity shown in settings.
 func (s *Service) BuildInfo() string {
 	return buildinfo.String()
+}
+
+// History returns the recorded operations, newest first.
+func (s *Service) History() ([]oplog.Entry, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return nil, fmt.Errorf("home directory is unavailable")
+	}
+	return oplog.Read(home)
 }
 
 // FrontendReady records that the mounted frontend reached its backend API.
@@ -176,8 +186,25 @@ func (s *Service) ExecuteCleanup(paths []string, expectedHash string) (CleanupRe
 	if err != nil {
 		return result, fmt.Errorf("execute cleanup plan: %w", err)
 	}
+	recordSteps(result.Steps, p.Items)
 	result.Finished = true
 	return result, nil
+}
+
+// recordSteps appends one operations log line per finished step.
+func recordSteps(steps []run.Progress, items []plan.Item) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return
+	}
+	for index, step := range steps {
+		entry := oplog.Entry{Action: "clean", Detail: fmt.Sprintf("step %d", step.Index), Result: step.Status}
+		if index < len(items) {
+			entry.Detail = items[index].Path
+			entry.Bytes = items[index].Size
+		}
+		_ = oplog.Append(home, entry)
+	}
 }
 
 func (s *Service) selectedPlan(paths []string) (*plan.Plan, error) {

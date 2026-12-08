@@ -198,7 +198,7 @@
       {:else if activeTab === 'packages'}
         <PackagesScreen {service} />
       {:else if activeTab === 'history'}
-        <History />
+        <History {service} />
       {:else}
         <Settings {service} />
       {/if}
