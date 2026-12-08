@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
   import Confirm from './parts/Confirm.svelte'
+  import Toasts from './parts/Toasts.svelte'
   import CleanScreen from './screens/Clean.svelte'
   import AppsScreen from './screens/Apps.svelte'
   import StatusScreen from './screens/Status.svelte'
@@ -26,6 +27,10 @@
   let selectedPaths = []
   let stopProgressListener = null
   let buildLabel = ''
+  let toasts = []
+  let toastSeq = 0
+  let toastTimers = new Map()
+  let cleanupCategories = new Map()
   let sandboxPath = ''
   $: buildSha = buildLabel.match(/\(([0-9a-f]+)/)?.[1] || 'dev'
 
@@ -95,13 +100,90 @@
       existing.Status === step.Status &&
       existing.Message === step.Message
     )
-    if (!duplicate) progressSteps = [...progressSteps, step]
+    if (!duplicate) {
+      progressSteps = [...progressSteps, step]
+      trackCleanupStep(step)
+    }
+  }
+
+  function notify({ id = `toast-${++toastSeq}`, kind = 'info', title, detail = '', ttl = 3000 }) {
+    if (toastTimers.has(id)) clearTimeout(toastTimers.get(id))
+    const toast = { id, kind, title, detail }
+    const existing = toasts.findIndex((item) => item.id === id)
+    if (existing >= 0) toasts = toasts.map((item, index) => (index === existing ? toast : item))
+    else toasts = [...toasts, toast]
+    if (ttl) toastTimers.set(id, setTimeout(() => dismissToast(id), ttl))
+    return id
+  }
+
+  function dismissToast(id) {
+    if (toastTimers.has(id)) {
+      clearTimeout(toastTimers.get(id))
+      toastTimers.delete(id)
+    }
+    toasts = toasts.filter((toast) => toast.id !== id)
+  }
+
+  function categoryOf(item) {
+    const text = `${item.Reason || ''} ${item.Description || ''} ${item.Path || ''}`.toLowerCase()
+    if (/browser|chrom|firefox|brave|mozilla/.test(text)) return 'browser cache'
+    if (/npm|yarn/.test(text)) return 'npm cache'
+    if (/pip|uv cache|python/.test(text)) return 'pip cache'
+    if (/cargo|gradle/.test(text)) return 'cargo cache'
+    if (/go build|go-build/.test(text)) return 'go build cache'
+    if (/package cache|pacman/.test(text)) return 'package cache'
+    if (/ai session|claude|codex|cursor|session/.test(text)) return 'ai sessions'
+    return 'files'
+  }
+
+  function trackCleanupStep(step) {
+    const item = cleanupPreview?.Items?.[step.Index - 1]
+    if (!item) return
+    const category = categoryOf(item)
+    const state = cleanupCategories.get(category) || { size: 0, failed: 0, skipped: 0 }
+    if (step.Status === 'removed' || step.Status === 'trashed') state.size += Number(item.Size) || 0
+    else if (step.Status === 'failed') state.failed += 1
+    else state.skipped += 1
+    cleanupCategories.set(category, state)
+    if (step.Status === 'failed') {
+      notify({ id: `clean-${category}`, kind: 'error', title: `${category} could not be removed`, detail: (step.Message || 'failed').toLowerCase(), ttl: 4000 })
+    } else {
+      notify({ id: `clean-${category}`, kind: 'info', title: `cleaning ${category}…` })
+    }
+  }
+
+  function summarizeCleanup() {
+    const states = [...cleanupCategories.entries()]
+    const freed = states.reduce((total, [, state]) => total + state.size, 0)
+    const failed = states.reduce((total, [, state]) => total + state.failed, 0)
+    let delay = 0
+    for (const [category, state] of states) {
+      const id = `clean-${category}`
+      setTimeout(() => {
+        if (state.failed) {
+          notify({ id, kind: 'error', title: `${category} could not be fully removed`, detail: `${state.failed} failed`, ttl: 4000 })
+        } else if (state.size > 0) {
+          notify({ id, kind: 'success', title: `${displaySize(state.size)} cleaned successfully`, detail: category })
+        } else {
+          notify({ id, kind: 'info', title: `${category} skipped`, detail: 'nothing was removed' })
+        }
+      }, delay)
+      delay += 220
+    }
+    if (freed > 0) {
+      setTimeout(() => notify({ id: 'clean-summary', kind: 'success', title: `cleanup complete! you successfully freed ${displaySize(freed)} of disk space.`, ttl: 4500 }), delay)
+    } else if (failed > 0) {
+      setTimeout(() => notify({ id: 'clean-summary', kind: 'error', title: 'cleanup finished with errors', ttl: 4000 }), delay)
+    } else {
+      setTimeout(() => notify({ id: 'clean-summary', kind: 'info', title: 'nothing was removed', ttl: 3000 }), delay)
+    }
   }
 
   async function confirmCleanup() {
     if (!cleanupPreview || cleanupRunning || !service) return
     cleanupRunning = true
     cleanupError = ''
+    cleanupCategories = new Map()
     try {
       const result = await service.ExecuteCleanup([...selectedPaths], cleanupPreview.PlanHash)
       if (result.PlanHash !== cleanupPreview.PlanHash) {
@@ -112,9 +194,11 @@
       cleanupResult = result
       selectedPaths = []
       confirmOpen = false
+      summarizeCleanup()
       await rescan()
     } catch (error) {
       cleanupError = (error instanceof Error ? error.message : String(error)).toLowerCase()
+      notify({ id: 'clean-summary', kind: 'error', title: 'cleanup failed', detail: cleanupError, ttl: 4000 })
     } finally {
       cleanupRunning = false
     }
@@ -138,7 +222,10 @@
     }
   }
 
-  onDestroy(() => stopProgressListener?.())
+  onDestroy(() => {
+    stopProgressListener?.()
+    for (const timer of toastTimers.values()) clearTimeout(timer)
+  })
 
   onMount(initialize)
 </script>
@@ -232,6 +319,7 @@
       />
     {/if}
 
+    <Toasts {toasts} onDismiss={dismissToast} />
   </div>
 {/if}
 

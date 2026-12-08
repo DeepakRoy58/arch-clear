@@ -361,6 +361,12 @@ try {
   assert.equal(await page.locator('.confirm-dialog').count(), 0, 'dialog must close after removal')
   assert.equal(await page.locator('.selection-count').innerText(), '0 selected')
   assert.equal(await page.locator('.footer-action').isDisabled(), true)
+  await page.waitForSelector('[data-toast="success"]')
+  const toastTexts = await page.locator('[data-toast]').allTextContents()
+  assert.ok(toastTexts.some((text) => text.includes('1.0 kib cleaned successfully')), `cleanup toast must use the real size: ${toastTexts.join(' | ')}`)
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-toast]')].some((node) => node.textContent.includes('cleanup complete')))
+  const summaryText = await page.locator('[data-toast]').last().innerText()
+  assert.match(summaryText, /cleanup complete! you successfully freed 1\.0 kib of disk space\./)
   const cleanupCall = await page.evaluate(() => window.__state.cleanupCall)
   assert.deepEqual(cleanupCall.paths, ['/fixture/cache/first'])
   assert.equal(cleanupCall.planHash, 'fixture-plan-hash')
@@ -797,6 +803,9 @@ try {
   await errorPage.waitForSelector('.confirm-error')
   const message = await errorPage.locator('.confirm-error').innerText()
   assert.match(message, /^permission denied/, 'execution errors must be visible and lowercase')
+  await errorPage.waitForSelector('[data-toast="error"]')
+  const errorToast = await errorPage.locator('[data-toast="error"]').first().innerText()
+  assert.match(errorToast, /cleanup failed/, 'a failed cleanup must show an error notification')
 
   console.log(JSON.stringify({
     tabs: await page.locator('.nav-tab').allTextContents(),
