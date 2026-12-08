@@ -173,6 +173,10 @@
     transition: width var(--motion-expand-collapse) var(--easing);
   }
 
+  .tier-segment {
+    transition: width 600ms var(--easing);
+  }
+
   .tier-segment.safe {
     background: var(--tier-safe-accent);
   }

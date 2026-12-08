@@ -1,12 +1,15 @@
 <script>
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
+  import Sparkline from '../parts/Sparkline.svelte'
 
   export let service
 
   let entries = []
   let loading = true
   let error = ''
+
+  $: freedSeries = [...entries].reverse().map((entry) => entry.Bytes || 0)
 
   onMount(async () => {
     try {
@@ -31,6 +34,9 @@
   {:else if loading}
     <p class="history-state" role="status">reading the operations log…</p>
   {:else if entries.length}
+    <div class="history-chart" aria-label="freed size per run">
+      <Sparkline values={freedSeries} height={40} label="freed size per run" />
+    </div>
     <ol class="history-list">
       {#each entries as entry, index (index)}
         <li class="history-entry" data-history-entry>
@@ -73,6 +79,14 @@
   .history-heading span {
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
+  }
+
+  .history-chart {
+    height: 48px;
+    padding: 4px 8px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: var(--ink-card);
   }
 
   .history-list {
