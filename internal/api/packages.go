@@ -113,7 +113,9 @@ func (s *Service) ExecutePackageRemoval(names []string, expectedHash string) (Cl
 		if _, err := lookPath("pkexec"); err != nil {
 			return result, errors.New("pkexec is unavailable; install polkit to remove packages")
 		}
-		args := []string{"pacman", "-Rns", "--noconfirm", "--"}
+		// plain -R: no recursive dependency removal and no config deletion.
+		// pacman refuses when another package still depends on the target.
+		args := []string{"pacman", "-R", "--noconfirm", "--"}
 		for _, pkg := range selection.Pacman {
 			args = append(args, pkg.Name)
 		}

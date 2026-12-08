@@ -87,9 +87,14 @@ func TestExecutePackageRemovalRunsPkexec(t *testing.T) {
 	if gotName != "pkexec" {
 		t.Fatalf("command = %q, want pkexec", gotName)
 	}
-	want := []string{"pacman", "-Rns", "--noconfirm", "--", "editor", "firefox"}
+	want := []string{"pacman", "-R", "--noconfirm", "--", "editor", "firefox"}
 	if strings.Join(gotArgs, " ") != strings.Join(want, " ") {
 		t.Fatalf("args = %v, want %v", gotArgs, want)
+	}
+	for _, argument := range gotArgs {
+		if argument == "-Rns" || argument == "-Rs" || argument == "-Rn" || argument == "-n" || argument == "-s" {
+			t.Fatalf("removal must not delete configs or cascade dependencies: %v", gotArgs)
+		}
 	}
 }
 
