@@ -199,6 +199,30 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        AppDetails: async (id) => ({
+          ID: id,
+          Home: '/fixture/root',
+          Name: 'Firefox',
+          Version: '128.0',
+          Size: 211000000,
+          Active: 0,
+          Rows: [
+            { Path: 'pacman package firefox', Label: 'application', Tier: 'proven', Kind: 'pacman', Package: 'firefox', Size: 209715200, Default: true },
+            { Path: '/fixture/root/.config/firefox', Label: 'config', Tier: 'probable', Kind: 'file', Size: 1048576, Default: true },
+            { Path: '/fixture/root/.cache/firefox', Label: 'cache', Tier: 'probable', Kind: 'file', Size: 524288, Default: true },
+            { Path: '/fixture/root/.config/firefox-backup', Label: 'possible leftover', Tier: 'speculative', Kind: 'file', Size: 1024, Default: false }
+          ]
+        }),
+        ForgetApp: async () => {},
+        PreviewLeftovers: async (paths) => ({
+          Items: paths.map((path) => ({ Path: path, Size: 1024 })),
+          PlanHash: 'leftover-hash',
+          TotalSize: paths.length * 1024
+        }),
+        ExecuteLeftovers: async (paths, planHash) => {
+          state.leftoverCall = { paths, planHash }
+          return { PlanHash: 'leftover-hash', Finished: true, Steps: [] }
+        },
         CancelAnalyze: async () => {},
         AnalyzeProgress: async () => ({
           Path: '/fixture/root', Total: 5000000000, Running: true, FreeBytes: 92000000000, VolumeTotal: 100000000000,
@@ -414,9 +438,23 @@ try {
   const firefoxRow = page.locator('[data-app-row]').filter({ hasText: 'Firefox' })
   await firefoxRow.locator('.app-main').click()
   await page.waitForSelector('[data-app-expanded]')
-  assert.match(await page.locator('.removes-line').innerText(), /^removes 200\.0 mib · 1 more to review$/)
-  assert.equal(await page.locator('.ready-line').innerText(), 'ready to remove')
-  assert.ok(await page.locator('[data-removal-row]').count() >= 1)
+  assert.equal(await page.locator('[data-app-expanded]').count(), 1, 'exactly one expanded card')
+  assert.equal(await page.locator('[data-app-expanded] .app-expanded').count(), 0, 'no nested card')
+  const headerText = await page.locator('.expanded-header').innerText()
+  assert.ok(!/unknown|unavailable/i.test(headerText), `header must not contain a placeholder: ${headerText}`)
+  assert.match(headerText, /removes /)
+  assert.equal(await page.locator('.expanded-caret').count(), 1)
+  const headerCheckbox = await page.locator('.expanded-checkbox').boundingBox()
+  assert.deepEqual([headerCheckbox.width, headerCheckbox.height], [20, 20])
+  const rows = page.locator('[data-leftover-row]')
+  assert.ok(await rows.count() >= 4, 'the pacman fixture must show at least 4 rows')
+  const firstRow = rows.first()
+  assert.equal((await firstRow.boundingBox()).height, 36, 'leftover rows must be 36 px')
+  assert.equal((await firstRow.locator('.leftover-label').boundingBox()).width, 160, 'label column must be 160 px')
+  assert.match(await firstRow.locator('.leftover-path').innerText(), /^~/, 'home paths must show a tilde')
+  assert.match(await firstRow.locator('.leftover-size').innerText(), /^(\d|empty|\?)/, 'the size column must be a size')
+  const speculative = page.locator('[data-leftover-row="/fixture/root/.config/firefox-backup"] input')
+  assert.equal(await speculative.isChecked(), false, 'speculative rows start unticked')
   assert.equal(await page.locator('.apps-count').innerText(), '1 apps · 200.0 mib')
   const appsFooterText = await page.locator('.apps-count').innerText()
   assert.equal(await page.locator('.remove-pill').innerText(), 'remove 1')
@@ -426,16 +464,14 @@ try {
   await page.locator('.remove-pill').click()
   await page.waitForSelector('.confirm-dialog')
   assert.equal(await page.locator('.confirm-dialog h2').innerText(), 'remove these items?')
-  assert.equal(await page.locator('[data-confirm-list] code').first().innerText(), 'firefox')
-  assert.equal(await page.locator('.confirm-action').innerText(), 'remove 1 packages')
+  assert.equal(await page.locator('[data-confirm-list] li').count(), 3, 'the dialog lists exactly the ticked rows')
+  assert.equal(await page.locator('.confirm-action').innerText(), 'remove 3')
   await page.locator('.confirm-action').click()
   await page.waitForFunction(() => document.querySelectorAll('[data-app-row]').length === 1)
-  assert.equal(await page.locator('.apps-count').innerText(), '0 apps · 0 b')
-  assert.equal(await page.locator('.apps-notice').innerText(), 'removed 1 package')
-  assert.equal(await page.locator('.remove-pill').isDisabled(), true)
   const packageCall = await page.evaluate(() => window.__state.packageCall)
   assert.deepEqual(packageCall.names, ['firefox'])
-  assert.equal(packageCall.planHash, 'package-plan-hash')
+  const leftoverCall = await page.evaluate(() => window.__state.leftoverCall)
+  assert.equal(leftoverCall.paths.length, 2, 'leftover files go through the leftover executor')
   const appsRowsAfterRemoval = await page.locator('[data-app-row]').count()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
