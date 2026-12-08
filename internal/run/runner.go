@@ -66,9 +66,10 @@ func (d *DemoPlanExecutor) ExecutePlanWithProgress(p *plan.Plan, report func(Pro
 }
 
 // PlanExecutor removes validated user paths below Root and defers system cache
-// paths to the privileged helper.
+// paths to the privileged helper. TrashReview moves tier 1 items to the trash.
 type PlanExecutor struct {
-	Root string
+	Root         string
+	TrashReview  bool
 }
 
 // NewPlanExecutor creates a production executor rooted at the current home.
@@ -78,6 +79,13 @@ func NewPlanExecutor() *PlanExecutor {
 		home = ""
 	}
 	return &PlanExecutor{Root: home}
+}
+
+// NewConfiguredPlanExecutor creates an executor that follows the review item action.
+func NewConfiguredPlanExecutor(trashReview bool) *PlanExecutor {
+	executor := NewPlanExecutor()
+	executor.TrashReview = trashReview
+	return executor
 }
 
 // ExecutePlan removes every item in the plan.
@@ -113,6 +121,15 @@ func (pe *PlanExecutor) removeItem(item plan.Item) (string, string) {
 	full := filepath.Join(pe.Root, relative)
 	if _, err := os.Lstat(full); errors.Is(err, os.ErrNotExist) {
 		return "skipped", "already gone"
+	}
+	if pe.TrashReview && item.Tier == 1 {
+		if err := MoveToTrash(full, pe.Root); err != nil {
+			return "failed", "trash failed: " + strings.ToLower(err.Error())
+		}
+		if _, err := os.Lstat(full); err == nil {
+			return "failed", "trash failed: path still exists"
+		}
+		return "trashed", "moved to trash"
 	}
 	if err := os.RemoveAll(full); err != nil {
 		return "failed", "remove failed: " + strings.ToLower(err.Error())

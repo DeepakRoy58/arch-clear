@@ -104,6 +104,13 @@ const analysis = {
 function stubService(config) {
   const { cleanRows, apps, packages = [], analysis, fail } = config
   const state = { removed: false, cleanupCall: null, packageCall: null, uninstalled: new Set() }
+  state.settings = {
+    ReviewItems: 'trash',
+    AISessionDays: 90,
+    PackageCacheKeep: 2,
+    ProjectRoots: [],
+    ReduceMotion: 'system'
+  }
   window.__state = state
   window.runtime = {
     EventsOn: (name, callback) => {
@@ -163,6 +170,40 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        Settings: async () => state.settings,
+        SaveSettings: async (next) => {
+          state.settings = next
+          state.saved = next
+          return next
+        },
+        HealthReport: async () => ({
+          PolkitAgent: 'running',
+          Pkexec: 'found',
+          PacmanLock: 'free',
+          GraphicsLibs: 'found',
+          DesktopEntry: 'not installed'
+        }),
+        StateInfo: async () => ({
+          Settings: '/tmp/xdg/arch-clear/settings.json',
+          Operations: '/tmp/state/arch-clear/operations.log',
+          Log: '/tmp/state/arch-clear/arch-clear.log',
+          LogSize: 120
+        }),
+        License: async () => 'mit',
+        InstallDesktopEntry: async () => 'installed',
+        OpenStateFolder: async () => {},
+        PickFolder: async () => '/work/project',
+        ResetSettings: async () => {
+          state.settings = {
+            ReviewItems: 'trash',
+            AISessionDays: 90,
+            PackageCacheKeep: 2,
+            ProjectRoots: [],
+            ReduceMotion: 'system'
+          }
+          return state.settings
+        },
+        ClearHistory: async () => {},
         SystemStatus: async () => {
           throw new Error('status fixture is not used')
         },
@@ -291,6 +332,123 @@ try {
   assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'old-lib')
   assert.equal(pageErrors.length, 0, `packages page errors: ${pageErrors.join('; ')}`)
   await page.screenshot({ path: '/tmp/arch-clear-packages.png' })
+
+  await page.getByRole('button', { name: 'settings' }).click()
+  await page.waitForSelector('[data-settings-screen]')
+  try {
+    await page.waitForSelector('[data-settings-card="cleanup"]', { timeout: 5000 })
+  } catch (error) {
+    console.log('SETTINGS DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
+    throw error
+  }
+  const settingsGate = await page.evaluate(() => {
+    const query = (selector) => document.querySelector(selector)
+    const box = (selector) => query(selector)?.getBoundingClientRect()
+    const card = query('[data-settings-card="cleanup"]')
+    const cardBox = card.getBoundingClientRect()
+    const cardStyle = getComputedStyle(card)
+    const row = [...card.querySelectorAll('.setting-row')][0]
+    const rowBox = row.getBoundingClientRect()
+    const control = row.querySelector('.setting-control').getBoundingClientRect()
+    const copy = row.querySelector('.setting-copy').getBoundingClientRect()
+    const segmented = query('.segmented')?.getBoundingClientRect()
+    const dropdown = query('.dropdown-pill')?.getBoundingClientRect()
+    const icon = query('[data-settings-card="cleanup"] .card-icon svg')?.getBoundingClientRect()
+    const parse = (color) => {
+      const parts = color.match(/[\d.]+/g).map(Number)
+      return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] ?? 1 }
+    }
+    const blend = (front, back) => ({
+      r: front.r * front.a + back.r * (1 - front.a),
+      g: front.g * front.a + back.g * (1 - front.a),
+      b: front.b * front.a + back.b * (1 - front.a),
+      a: 1
+    })
+    const luminance = ({ r, g, b }) => {
+      const channel = (value) => {
+        value /= 255
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+    const contrast = (left, right) => {
+      const a = luminance(left)
+      const b = luminance(right)
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    }
+    const base = { r: 18, g: 19, b: 22, a: 1 }
+    const cardBackground = blend(parse(cardStyle.backgroundColor), base)
+    const dimText = blend(parse(getComputedStyle(query('.setting-copy span')).color), cardBackground)
+    const nativeVisible = [...document.querySelectorAll('.settings-screen select, .settings-screen input[type=checkbox], .settings-screen input[type=number]')]
+      .filter((node) => node.offsetParent !== null).length
+    const appearances = [...document.querySelectorAll('.settings-screen button, .settings-screen input')]
+      .map((node) => getComputedStyle(node).appearance)
+      .filter((value) => value !== 'none').length
+    const uppercase = [...document.querySelectorAll('.settings-main *')]
+      .map((node) => node.childNodes.length === 1 && node.firstChild.nodeType === 3 ? node.textContent.trim() : '')
+      .filter((text) => text && /^[A-Z]/.test(text) && !/^(MIT)$/.test(text))
+    return {
+      sideWidth: box('.settings-side').width,
+      navItemHeight: box('.settings-categories button').height,
+      cardRadius: cardStyle.borderRadius,
+      cardPadding: cardStyle.padding,
+      headerIcon: icon ? icon.width : 0,
+      rowMinHeight: rowBox.height,
+      controlRightGap: Math.round(cardBox.right - control.right),
+      labelControlGap: Math.round(control.left - copy.right),
+      segmentedHeight: segmented?.height,
+      dropdownHeight: dropdown?.height,
+      nativeVisible,
+      appearances,
+      uppercase,
+      contrast: Number(contrast(dimText, cardBackground).toFixed(2))
+    }
+  })
+  const settingsGatePassed =
+    Math.abs(settingsGate.sideWidth - 240) < 1 &&
+    Math.abs(settingsGate.navItemHeight - 40) < 1 &&
+    settingsGate.cardRadius === '16px' &&
+    settingsGate.cardPadding === '24px' &&
+    settingsGate.headerIcon === 20 &&
+    settingsGate.rowMinHeight >= 64 &&
+    settingsGate.controlRightGap >= 24 && settingsGate.controlRightGap <= 25 &&
+    settingsGate.labelControlGap >= 16 &&
+    settingsGate.segmentedHeight === 30 &&
+    settingsGate.dropdownHeight === 32 &&
+    settingsGate.nativeVisible === 0 &&
+    settingsGate.appearances === 0 &&
+    settingsGate.uppercase.length === 0 &&
+    settingsGate.contrast >= 4.5
+  console.log(`settings gate: ${settingsGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(settingsGate)}`)
+  assert.ok(settingsGatePassed, 'settings gate must pass')
+
+  await page.getByLabel('search settings').fill('trash')
+  await page.waitForFunction(() => document.querySelectorAll('[data-setting-row]').length === 1)
+  assert.equal(await page.locator('[data-setting-row]').first().getAttribute('data-setting-row'), 'reviewItems')
+  await page.getByLabel('search settings').fill('')
+  await page.getByRole('tab', { name: 'delete' }).click()
+  try {
+    await page.waitForFunction(() => window.__state.saved?.ReviewItems === 'delete', { timeout: 3000 })
+  } catch (error) {
+    console.log('SAVE DEBUG', JSON.stringify(await page.evaluate(() => ({ saved: window.__state.saved, settings: window.__state.settings }))))
+    throw error
+  }
+  assert.equal(await page.evaluate(() => window.__state.saved.ReviewItems), 'delete', 'segmented control must save through the bridge')
+
+  const overflow = {}
+  for (const [width, height] of [[1180, 760], [920, 600]]) {
+    await page.setViewportSize({ width, height })
+    overflow[`${width}x${height}`] = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth - innerWidth,
+      main: (() => {
+        const main = document.querySelector('[data-settings-scroll]')
+        return main.scrollWidth - main.clientWidth
+      })()
+    }))
+  }
+  await page.setViewportSize({ width: 1180, height: 760 })
+  assert.ok(Object.values(overflow).every((entry) => entry.page <= 0 && entry.main <= 0), `settings overflow: ${JSON.stringify(overflow)}`)
+  console.log(`settings overflow: PASS ${JSON.stringify(overflow)}`)
 
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
   await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, fail: true })

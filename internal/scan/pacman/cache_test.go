@@ -1,6 +1,7 @@
 package pacman
 
 import (
+	"arch-clear/internal/plan"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,5 +58,32 @@ func TestScanCacheAtRejectsSymlinkRoot(t *testing.T) {
 	}
 	if _, err := scanCacheAt(link); err == nil {
 		t.Fatal("scanCacheAt accepted a symlink root")
+	}
+}
+
+func TestKeepNewestKeepsVersionsPerPackage(t *testing.T) {
+	items := []plan.Item{
+		{Path: "/var/cache/pacman/pkg/firefox-127.0-1-x86_64.pkg.tar.zst"},
+		{Path: "/var/cache/pacman/pkg/firefox-128.0-1-x86_64.pkg.tar.zst"},
+		{Path: "/var/cache/pacman/pkg/firefox-129.0-1-x86_64.pkg.tar.zst"},
+		{Path: "/var/cache/pacman/pkg/editor-1.0-1-x86_64.pkg.tar.zst"},
+		{Path: "/var/cache/pacman/pkg/editor-2.0-1-x86_64.pkg.tar.zst"},
+	}
+	kept := KeepNewest(items, 1)
+	paths := make([]string, 0, len(kept))
+	for _, item := range kept {
+		paths = append(paths, filepath.Base(item.Path))
+	}
+	want := []string{"editor-1.0-1-x86_64.pkg.tar.zst", "firefox-127.0-1-x86_64.pkg.tar.zst", "firefox-128.0-1-x86_64.pkg.tar.zst"}
+	if len(paths) != len(want) {
+		t.Fatalf("kept = %v, want %v", paths, want)
+	}
+	for index := range want {
+		if paths[index] != want[index] {
+			t.Fatalf("kept = %v, want %v", paths, want)
+		}
+	}
+	if got := KeepNewest(items[:2], 3); len(got) != 0 {
+		t.Fatalf("keeping 3 of 2 archives removed %v", got)
 	}
 }

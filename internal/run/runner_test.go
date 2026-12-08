@@ -151,3 +151,54 @@ func TestHelperIsDisabledOnlyInDemoMode(t *testing.T) {
 		t.Fatal("helper should be enabled outside demo mode")
 	}
 }
+
+func TestPlanExecutorTrashesReviewItems(t *testing.T) {
+	root := t.TempDir()
+	review := filepath.Join(root, ".cache", "review-item")
+	if err := os.MkdirAll(review, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(review, "blob"), []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := plan.PlanFromItems([]plan.Item{{Path: review, Size: 7, Tier: 1, Reason: "review"}})
+	var progress []Progress
+	executor := &PlanExecutor{Root: root, TrashReview: true}
+	if err := executor.ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(progress) != 1 || progress[0].Status != "trashed" {
+		t.Fatalf("progress = %+v, want one trashed step", progress)
+	}
+	if _, err := os.Stat(review); !os.IsNotExist(err) {
+		t.Fatalf("review item still exists: %v", err)
+	}
+	trashed := filepath.Join(root, ".local/share/Trash/files/review-item/blob")
+	if _, err := os.Stat(trashed); err != nil {
+		t.Fatalf("trashed file missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".local/share/Trash/info/review-item.trashinfo")); err != nil {
+		t.Fatalf("trash info missing: %v", err)
+	}
+}
+
+func TestPlanExecutorDeletesReviewItemsWhenConfigured(t *testing.T) {
+	root := t.TempDir()
+	review := filepath.Join(root, ".cache", "review-item")
+	if err := os.MkdirAll(review, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := plan.PlanFromItems([]plan.Item{{Path: review, Size: 7, Tier: 1, Reason: "review"}})
+	executor := &PlanExecutor{Root: root, TrashReview: false}
+	if err := executor.ExecutePlan(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(review); !os.IsNotExist(err) {
+		t.Fatalf("review item still exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".local/share/Trash")); !os.IsNotExist(err) {
+		t.Fatalf("delete mode wrote to the trash: %v", err)
+	}
+}
