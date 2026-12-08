@@ -41,3 +41,4 @@ secrets/
 id_rsa*
 *.token
 token.txt
+frontend/dist-e2e/
