@@ -1,11 +1,82 @@
 <script>
   import { displaySize } from '../displaySize'
   import Icon from '../icons/Icon.svelte'
+  import Dropdown from '../parts/Dropdown.svelte'
 
+  export let service = null
   export let items = []
   export let selectedPaths = []
   export let totalSize = 0
   export let onToggle = () => {}
+  export let onRescan = async () => {}
+
+  let settings = null
+  let journalSize = 0
+  let journalLabel = ''
+  let banner = null
+  let rootLocked = false
+  let rescanning = false
+
+  const aiOptions = [30, 60, 90, 180].map((days) => ({ value: days, label: `${days} days` }))
+  const keepOptions = [1, 2, 3, 5].map((count) => ({ value: count, label: `keep ${count}` }))
+
+  $: hasAISessions = items.some((item) => /ai session/i.test(item.reason || ''))
+  $: hasPackageCache = items.some((item) => /package cache/i.test(item.reason || ''))
+  $: rootItemsLocked = (path) => rootLocked && path.startsWith('/var/')
+
+  let metaLoaded = false
+  $: if (service && !metaLoaded) {
+    metaLoaded = true
+    loadMeta()
+  }
+
+  async function loadMeta() {
+    try {
+      settings = await service.Settings()
+      const report = await service.HealthReport()
+      updateBanner(report)
+      journalSize = await service.JournalSize()
+      journalLabel = journalSize > 0 ? displaySize(journalSize) : 'unavailable'
+    } catch (cause) {
+      journalLabel = 'unavailable'
+    }
+  }
+
+  function updateBanner(report) {
+    if (!report) {
+      banner = null
+      rootLocked = false
+      return
+    }
+    const failures = []
+    if (report.PolkitAgent !== 'running') failures.push(['no polkit agent is running, root items are locked', 'start a polkit authentication agent such as polkit-gnome'])
+    if (report.Pkexec !== 'found') failures.push(['pkexec is missing, root items are locked', 'install polkit, it provides pkexec'])
+    if (report.PacmanLock !== 'free') failures.push(['pacman is busy, package removals are locked', 'wait for the running pacman transaction to finish'])
+    if (report.GraphicsLibs !== 'found') failures.push(['graphics libraries are missing, the window may not render', 'install webkit2gtk-4.1 and gtk3'])
+    banner = failures[0] ? { line: failures[0][0], hint: failures[0][1] } : null
+    rootLocked = Boolean(banner)
+  }
+
+  async function checkAgain() {
+    if (!service) return
+    try {
+      updateBanner(await service.HealthReport())
+    } catch (cause) {
+      updateBanner({ PolkitAgent: 'missing', Pkexec: 'missing', PacmanLock: 'locked', GraphicsLibs: 'missing' })
+    }
+  }
+
+  async function changeSetting(key, value) {
+    if (!settings) return
+    settings = { ...settings, [key]: value }
+    rescanning = true
+    try {
+      await service.SaveSettings(settings)
+      await onRescan()
+    } finally {
+      rescanning = false
+    }
+  }
 
   const groupDefinitions = [
     { key: 'safe', title: 'safe', tier: 0 },
@@ -74,6 +145,38 @@
 </script>
 
 <section class="clean-content" aria-label="clean screen" data-clean-screen>
+  {#if banner}
+    <div class="clean-banner" role="alert" data-clean-banner>
+      <Icon name="alarm-clock" size={16} />
+      <div class="banner-copy">
+        <strong>{banner.line}</strong>
+        <span>{banner.hint}</span>
+      </div>
+      <button type="button" class="banner-retry" on:click={checkAgain}>check again</button>
+    </div>
+  {/if}
+
+  <div class="clean-meta">
+    <div class="journal-row" data-journal-row>
+      <Icon name="alarm-clock" size={14} />
+      <span>journal</span>
+      <code>{journalLabel || '…'}</code>
+    </div>
+    {#if settings && (hasAISessions || hasPackageCache)}
+      <div class="clean-controls">
+        {#if hasAISessions}
+          <span class="control-label">ai tools</span>
+          <Dropdown value={settings.AISessionDays} options={aiOptions} label="older than" onchange={(value) => changeSetting('AISessionDays', value)} />
+        {/if}
+        {#if hasPackageCache}
+          <span class="control-label">package cache</span>
+          <Dropdown value={settings.PackageCacheKeep} options={keepOptions} label="keep versions" onchange={(value) => changeSetting('PackageCacheKeep', value)} />
+        {/if}
+        {#if rescanning}<span class="rescanning">rescanning…</span>{/if}
+      </div>
+    {/if}
+  </div>
+
   <header class="clean-summary">
     <div class="reclaimable">
       <p>reclaimable</p>
@@ -105,6 +208,8 @@
                     type="checkbox"
                     aria-label={`Select ${item.name || item.path}`}
                     checked={selectedPaths.includes(item.path)}
+                    disabled={rootItemsLocked(item.path)}
+                    title={rootItemsLocked(item.path) ? banner?.line : undefined}
                     on:change={() => onToggle(item.path)}
                   />
                   <span class="row-icon" aria-hidden="true"><Icon name={iconFor(item)} size={16} /></span>
@@ -145,6 +250,87 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .clean-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid rgba(217, 164, 65, 0.35);
+    border-radius: 12px;
+    background: rgba(217, 164, 65, 0.1);
+    color: var(--ink-text);
+  }
+
+  .clean-banner > :global(svg) {
+    flex: 0 0 auto;
+    color: #D9A441;
+  }
+
+  .banner-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .banner-copy strong {
+    font: 500 12px var(--font-ui);
+  }
+
+  .banner-copy span {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .banner-retry {
+    margin-left: auto;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink-text);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .clean-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 28px;
+  }
+
+  .journal-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .journal-row code {
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+  }
+
+  .clean-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .control-label {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .rescanning {
+    color: var(--ink-text-faint);
+    font: 11px var(--font-ui);
   }
 
   .clean-summary {

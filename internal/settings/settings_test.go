@@ -20,7 +20,7 @@ func TestLoadReturnsDefaultsWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got.ReviewItems != "trash" || got.AISessionDays != 90 || got.PackageCacheKeep != 2 || !got.Notifications {
+	if got.ReviewItems != "trash" || got.AISessionDays != 90 || got.PackageCacheKeep != 2 || got.ReduceMotion != "system" {
 		t.Fatalf("defaults = %+v", got)
 	}
 }
@@ -31,8 +31,7 @@ func TestSaveLoadRoundTripAndReset(t *testing.T) {
 		ReviewItems:      "delete",
 		AISessionDays:    30,
 		PackageCacheKeep: 3,
-		ProjectRoots:     []string{"/work/b", "/work/a", "/work/a"},
-		Notifications:    false,
+		ReduceMotion:     "on",
 	}
 	if err := Save(want); err != nil {
 		t.Fatalf("save: %v", err)
@@ -41,11 +40,8 @@ func TestSaveLoadRoundTripAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got.ReviewItems != "delete" || got.AISessionDays != 30 || got.PackageCacheKeep != 3 || got.Notifications {
+	if got.ReviewItems != "delete" || got.AISessionDays != 30 || got.PackageCacheKeep != 3 || got.ReduceMotion != "on" {
 		t.Fatalf("round trip = %+v", got)
-	}
-	if len(got.ProjectRoots) != 2 || got.ProjectRoots[0] != "/work/a" {
-		t.Fatalf("roots = %v, want sorted and de-duplicated", got.ProjectRoots)
 	}
 	info, err := os.Stat(filepath.Join(dir, "arch-clear", "settings.json"))
 	if err != nil {
@@ -72,7 +68,7 @@ func TestSaveRejectsInvalidValues(t *testing.T) {
 		{ReviewItems: "shred", AISessionDays: 90, PackageCacheKeep: 2},
 		{ReviewItems: "trash", AISessionDays: 7, PackageCacheKeep: 2},
 		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 4},
-		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 2, ProjectRoots: []string{"relative"}},
+		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 2, ReduceMotion: "always"},
 	} {
 		if err := Save(bad); err == nil {
 			t.Fatalf("Save(%+v) accepted invalid values", bad)

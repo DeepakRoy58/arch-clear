@@ -112,10 +112,11 @@ func (s *Service) OpenStateFolder() error {
 
 // StatePaths reports the settings, log and data locations for the about card.
 type StatePaths struct {
-	Settings   string
-	Operations string
-	Log        string
-	LogSize    int64
+	Settings       string
+	Operations     string
+	OperationsSize int64
+	Log            string
+	LogSize        int64
 }
 
 // StateInfo returns the file locations shown in settings.
@@ -129,6 +130,9 @@ func (s *Service) StateInfo() StatePaths {
 	}
 	if stat, err := os.Stat(logPath); err == nil {
 		info.LogSize = stat.Size()
+	}
+	if stat, err := os.Stat(info.Operations); err == nil {
+		info.OperationsSize = stat.Size()
 	}
 	return info
 }

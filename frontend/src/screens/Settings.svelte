@@ -3,15 +3,14 @@
   import Icon from '../icons/Icon.svelte'
   import Confirm from '../parts/Confirm.svelte'
   import { displaySize } from '../displaySize'
-  import { notifications } from '../preferences'
 
   export let service
 
   const categories = [
-    { key: 'cleanup', label: 'cleanup', group: 'cleanup' },
-    { key: 'system', label: 'system', group: 'system' },
-    { key: 'feedback', label: 'feedback', group: 'feedback' },
-    { key: 'about', label: 'about', group: 'about' }
+    { key: 'cleanup', label: 'cleanup', icon: 'package' },
+    { key: 'appearance', label: 'appearance', icon: 'layers' },
+    { key: 'about', label: 'about', icon: 'home' },
+    { key: 'data', label: 'data', icon: 'alarm-clock' }
   ]
 
   let current = null
@@ -25,7 +24,6 @@
   let error = ''
   let chips = {}
   let busy = {}
-  let openDropdown = ''
   let confirmAction = null
   let confirmBusy = false
   let confirmError = ''
@@ -34,79 +32,16 @@
   let saveTimer = null
   let pendingSave = null
 
-  $: visibleGroups = filterGroups(current, query, health)
+  $: version = buildLine.match(/v([\d.]+)/)?.[1] || ''
+  $: sha = buildLine.match(/\(([0-9a-f]+)/)?.[1] || ''
+  $: built = buildLine.match(/,\s*([^)]+)\)/)?.[1] || ''
+  $: dataFolder = stateInfo?.Log ? stateInfo.Log.split('/').slice(0, -1).join('/') : ''
+  $: matches = (text) => !query.trim() || text.toLowerCase().includes(query.trim().toLowerCase())
 
-  function filterGroups(settings, text, healthReport) {
-    const needle = text.trim().toLowerCase()
-    return groupList(settings, healthReport)
-      .map((group) => ({
-        ...group,
-        rows: group.rows.filter((row) => {
-          if (!needle) return true
-          const labels = (row.options || []).map((option) => option.label).join(' ')
-          return `${row.title} ${row.description || ''} ${labels}`.toLowerCase().includes(needle)
-        })
-      }))
-      .filter((group) => group.rows.length > 0)
-  }
-
-  function groupList(settings, healthReport) {
-    if (!settings) return []
-    return [
-      {
-        key: 'cleanup',
-        title: 'cleanup',
-        icon: 'package',
-        description: 'what the scanners offer and how review items are removed',
-        rows: [
-          { key: 'reviewItems', title: 'review items', description: 'where items in the review tier go', kind: 'segmented', options: [{ value: 'trash', label: 'trash' }, { value: 'delete', label: 'delete' }] },
-          { key: 'aiSessionDays', title: 'ai tool sessions', description: 'older sessions are offered for removal', kind: 'dropdown', options: [30, 60, 90, 180].map((days) => ({ value: days, label: `${days} days` })) },
-          { key: 'packageCacheKeep', title: 'package cache', description: 'newest versions kept in the pacman cache', kind: 'dropdown', options: [1, 2, 3, 5].map((count) => ({ value: count, label: `keep ${count}` })) }
-        ]
-      },
-      {
-        key: 'system',
-        title: 'system',
-        icon: 'cpu',
-        description: 'read only checks of the tools cleanup needs',
-        rows: [
-          { key: 'polkitAgent', title: 'polkit agent', description: 'asks for your password when root is needed', kind: 'health', status: healthReport?.PolkitAgent },
-          { key: 'pkexec', title: 'pkexec', description: 'runs the privileged steps', kind: 'health', status: healthReport?.Pkexec },
-          { key: 'pacmanLock', title: 'pacman lock', description: 'another package operation holds the database lock', kind: 'health', status: healthReport?.PacmanLock },
-          { key: 'graphicsLibs', title: 'graphics libraries', description: 'webkit and gtk libraries for this window', kind: 'health', status: healthReport?.GraphicsLibs },
-          { key: 'desktopEntry', title: 'desktop entry', description: 'menu entry in your applications folder', kind: 'desktop', status: healthReport?.DesktopEntry },
-          { key: 'failedUnits', title: 'failed services', description: 'systemd units that failed to start', kind: 'health', status: healthReport?.FailedUnits },
-          { key: 'journalSize', title: 'journal size', description: 'archived and active system journals', kind: 'value', value: healthReport ? displaySize(healthReport.JournalSize) : '', mono: true },
-          { key: 'checkAgain', title: 'check again', description: 'rerun the checks above', kind: 'check' }
-        ]
-      },
-      {
-        key: 'feedback',
-        title: 'feedback',
-        icon: 'layers',
-        description: 'what the app tells you after an action',
-        rows: [
-          { key: 'notifications', title: 'notifications', description: 'show a toast after each cleanup', kind: 'switch' }
-        ]
-      },
-      {
-        key: 'about',
-        title: 'about',
-        icon: 'home',
-        description: 'this build and where it keeps its files',
-        rows: [
-          { key: 'version', title: 'version', description: '', kind: 'value', value: buildLine ? buildLine.split(' ')[1] || '0.2.3' : '0.2.3' },
-          { key: 'build', title: 'build', description: 'short sha and build time', kind: 'value', value: buildLine, mono: true },
-          { key: 'license', title: 'license', description: '', kind: 'value', value: license },
-          { key: 'dataFolder', title: 'data folder', description: 'settings, log and operations', kind: 'folder', value: stateInfo?.Operations || '' },
-          { key: 'operationLog', title: 'operation log', description: 'one line per finished step', kind: 'value', value: stateInfo ? `${stateInfo.Log} · ${stateInfo.LogSize} bytes` : '', mono: true }
-        ]
-      }
-    ]
-  }
-
-  function rowVisible(key) {
-    return visibleGroups.some((group) => group.rows.some((row) => row.key === key))
+  function applyMotion(value) {
+    if (typeof document === 'undefined') return
+    const on = value === 'on' || (value === 'system' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    document.documentElement.classList.toggle('reduce-motion', Boolean(on))
   }
 
   function scheduleSave(changes) {
@@ -128,33 +63,18 @@
     }
   }
 
-  const fieldFor = {
-    reviewItems: 'ReviewItems',
-    notifications: 'Notifications',
-    aiSessionDays: 'AISessionDays',
-    packageCacheKeep: 'PackageCacheKeep',
-    projectRoots: 'ProjectRoots',
-  }
-
-  function valueOf(key) {
-    return current?.[fieldFor[key]]
-  }
-
   function setValue(key, value) {
-    const field = fieldFor[key]
-    if (!field) return
-    current = { ...current, [field]: value }
-    scheduleSave({ [field]: value })
-    if (field === 'Notifications') notifications.set(value)
+    current = { ...current, [key]: value }
+    scheduleSave({ [key]: value })
+    if (key === 'ReduceMotion') applyMotion(value)
   }
 
-  async function runAction(key, action) {
+  async function run(key, action) {
     busy = { ...busy, [key]: true }
     chips = { ...chips, [key]: '' }
     try {
-      const result = await action()
-      if (typeof result === 'string') chips = { ...chips, [key]: result }
-      else chips = { ...chips, [key]: 'done' }
+      await action()
+      chips = { ...chips, [key]: 'done' }
     } catch (cause) {
       chips = { ...chips, [key]: (cause instanceof Error ? cause.message : String(cause)).toLowerCase() }
     } finally {
@@ -162,53 +82,20 @@
     }
   }
 
-  function refreshHealth() {
-    return runAction('checkAgain', async () => {
-      health = await service.HealthReport()
-      return 'checked'
-    })
-  }
-
-  function toggleDesktopEntry() {
+  function toggleLauncher() {
     const install = health?.DesktopEntry !== 'installed'
-    return runAction('desktopEntry', async () => {
-      const status = await service.InstallDesktopEntry(install)
+    return run('launcher', async () => {
+      await service.InstallDesktopEntry(install)
       health = await service.HealthReport()
-      return status
     })
-  }
-
-  function middleEllipsis(path) {
-    if (path.length <= 42) return path
-    return `${path.slice(0, 20)}…${path.slice(-20)}`
-  }
-
-  function askConfirm(action) {
-    confirmAction = action
-    confirmError = ''
-  }
-
-  async function runConfirm() {
-    if (!confirmAction) return
-    confirmBusy = true
-    confirmError = ''
-    try {
-      current = await confirmAction.run()
-      confirmAction = null
-    } catch (cause) {
-      confirmError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
-    } finally {
-      confirmBusy = false
-    }
   }
 
   function scrollToGroup(key) {
     category = key
-    const target = rightColumn?.querySelector(`[data-group="${key}"]`)
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    rightColumn?.querySelector(`[data-group="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  function onRightScroll() {
+  function onScroll() {
     if (!rightColumn) return
     const top = rightColumn.getBoundingClientRect().top + 24
     let active = category
@@ -219,15 +106,10 @@
   }
 
   function onKeydown(event) {
-    if (event.key === '/' && document.activeElement !== searchInput && !['input', 'textarea'].includes(document.activeElement?.tagName?.toLowerCase())) {
+    if (event.key === '/' && document.activeElement !== searchInput) {
       event.preventDefault()
       searchInput?.focus()
     }
-  }
-
-  function onDropdownKey(event, key) {
-    if (event.key === 'Escape') openDropdown = ''
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') event.preventDefault()
   }
 
   onMount(async () => {
@@ -239,7 +121,7 @@
       stateInfo = await service.StateInfo()
       license = (await service.License()) || 'mit'
       buildLine = (await service.BuildInfo()) || ''
-      notifications.set(current.Notifications)
+      applyMotion(current.ReduceMotion)
     } catch (cause) {
       error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
@@ -256,163 +138,126 @@
 <section class="settings-screen" aria-label="settings" data-settings-screen>
   <aside class="settings-side">
     <div class="settings-search">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="10.8" cy="10.8" r="6.8"></circle>
-        <path d="m16 16 5 5"></path>
-      </svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
       <input aria-label="search settings" bind:this={searchInput} bind:value={query} placeholder="search settings" />
     </div>
     <nav class="settings-categories" aria-label="settings categories">
       {#each categories as item (item.key)}
-        <button type="button" class:active={category === item.key} on:click={() => scrollToGroup(item.key)}>{item.label}</button>
+        <button type="button" class:active={category === item.key} on:click={() => scrollToGroup(item.key)}>
+          <Icon name={item.icon} size={18} />
+          {item.label}
+        </button>
       {/each}
     </nav>
   </aside>
 
-  <div class="settings-main" bind:this={rightColumn} on:scroll={onRightScroll} data-settings-scroll>
+  <div class="settings-main" bind:this={rightColumn} on:scroll={onScroll} data-settings-scroll>
     {#if error}
       <p class="settings-state" role="alert">{error}</p>
     {:else if loading}
       <p class="settings-state" role="status">reading settings…</p>
     {:else if current}
-      {#each visibleGroups as group (group.key)}
-        {#if !query || group.rows.length}
-          <section class="settings-card" data-group={group.key} data-settings-card={group.key}>
-            <header class="card-heading">
-              <span class="card-icon" aria-hidden="true"><Icon name={group.icon} size={20} /></span>
-              <div>
-                <h2>{group.title}</h2>
-                <p>{group.description}</p>
+      {#if matches('cleanup review items')}
+        <section class="settings-card" data-group="cleanup" data-settings-card="cleanup">
+          <header class="card-heading">
+            <span class="card-icon" aria-hidden="true"><Icon name="package" size={20} /></span>
+            <div><h2>cleanup</h2><p>how the cleaner treats what it finds</p></div>
+          </header>
+          <div class="setting-row" data-setting-row="reviewItems">
+            <div class="setting-copy"><strong>review items</strong><span>where items in the review tier go</span></div>
+            <div class="setting-control">
+              <div class="segmented" role="tablist" aria-label="review items">
+                <span class="segmented-thumb" style={`--index: ${current.ReviewItems === 'delete' ? 1 : 0}; --count: 2`}></span>
+                {#each [{ value: 'trash', label: 'trash' }, { value: 'delete', label: 'delete' }] as option (option.value)}
+                  <button type="button" role="tab" aria-selected={current.ReviewItems === option.value} tabindex={current.ReviewItems === option.value ? 0 : -1} on:click={() => setValue('ReviewItems', option.value)}>{option.label}</button>
+                {/each}
               </div>
-            </header>
+            </div>
+          </div>
+        </section>
+      {/if}
 
-            {#each group.rows as row (row.key)}
-              <div class="setting-row" data-setting-row={row.key}>
-                <div class="setting-copy">
-                  <strong>{row.title}</strong>
-                  {#if row.description}<span>{row.description}</span>{/if}
-                </div>
-
-                <div class="setting-control">
-                  {#if row.kind === 'segmented'}
-                    <div class="segmented" role="tablist" aria-label={row.title}>
-                      <span class="segmented-thumb" style={`--index: ${Math.max(0, row.options.findIndex((option) => option.value === valueOf(row.key)))}; --count: ${row.options.length}`}></span>
-                      {#each row.options as option (option.value)}
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={valueOf(row.key) === option.value}
-                          tabindex={valueOf(row.key) === option.value ? 0 : -1}
-                          on:click={() => setValue(row.key, option.value)}
-                          on:keydown={(event) => {
-                            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-                            event.preventDefault()
-                            const index = row.options.findIndex((item) => item.value === valueOf(row.key))
-                            const next = (index + (event.key === 'ArrowRight' ? 1 : row.options.length - 1)) % row.options.length
-                            setValue(row.key, row.options[next].value)
-                          }}
-                        >{option.label}</button>
-                      {/each}
-                    </div>
-                  {:else if row.kind === 'dropdown'}
-                    <div class="dropdown" class:open={openDropdown === row.key} on:keydown={(event) => onDropdownKey(event, row.key)}>
-                      <button
-                        type="button"
-                        class="dropdown-pill"
-                        aria-haspopup="listbox"
-                        aria-expanded={openDropdown === row.key}
-                        on:click={() => (openDropdown = openDropdown === row.key ? '' : row.key)}
-                      >
-                        {row.options.find((option) => option.value === valueOf(row.key))?.label || row.options[0].label}
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                      </button>
-                      {#if openDropdown === row.key}
-                        <ul class="dropdown-list" role="listbox" tabindex="-1">
-                          {#each row.options as option (option.value)}
-                            <li>
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={valueOf(row.key) === option.value}
-                                on:click={() => { setValue(row.key, option.value); openDropdown = '' }}
-                              >
-                                {option.label}
-                                {#if valueOf(row.key) === option.value}<span aria-hidden="true">✓</span>{/if}
-                              </button>
-                            </li>
-                          {/each}
-                        </ul>
-                      {/if}
-                    </div>
-                  {:else if row.kind === 'switch'}
-                    <button
-                      type="button"
-                      class="switch"
-                      role="switch"
-                      aria-checked={Boolean(valueOf(row.key))}
-                      aria-label={row.title}
-                      on:click={() => setValue(row.key, !valueOf(row.key))}
-                    ><span></span></button>
-                  {:else if row.kind === 'health'}
-                    <div class="health-control">
-                      <span class="status-chip" class:ok={['running', 'found', 'free'].includes(row.status)} class:bad={['missing', 'locked'].includes(row.status)}>
-                        <span class="chip-dot" aria-hidden="true"></span>{row.status || 'unknown'}
-                      </span>
-                    </div>
-                  {:else if row.kind === 'desktop'}
-                    <div class="health-control">
-                      <span class="status-chip" class:ok={row.status === 'installed'} class:bad={row.status !== 'installed'}>{row.status || 'unknown'}</span>
-                      {#if chips.desktopEntry}<span class="result-chip">{chips.desktopEntry}</span>{/if}
-                      <button type="button" class="quiet-button" disabled={busy.desktopEntry} on:click={toggleDesktopEntry}>
-                        {busy.desktopEntry ? '' : health?.DesktopEntry === 'installed' ? 'remove' : 'install'}
-                        {#if busy.desktopEntry}<span class="spinner" aria-hidden="true"></span>{/if}
-                      </button>
-                    </div>
-                  {:else if row.kind === 'check'}
-                    <button type="button" class="quiet-button" disabled={busy.checkAgain} on:click={refreshHealth}>
-                      check again
-                      {#if busy.checkAgain}<span class="spinner" aria-hidden="true"></span>{/if}
-                    </button>
-                  {:else if row.kind === 'folder'}
-                    <div class="health-control">
-                      <code class="path-value" title={row.value}>{middleEllipsis(row.value)}</code>
-                      <button type="button" class="quiet-button" on:click={() => runAction('open', () => service.OpenStateFolder())}>open</button>
-                    </div>
-                  {:else}
-                    <span class="value-text" class:mono={row.mono} title={row.value}>{row.value || '–'}</span>
-                  {/if}
-                </div>
+      {#if matches('appearance reduce motion')}
+        <section class="settings-card" data-group="appearance" data-settings-card="appearance">
+          <header class="card-heading">
+            <span class="card-icon" aria-hidden="true"><Icon name="layers" size={20} /></span>
+            <div><h2>appearance</h2><p>how this window moves</p></div>
+          </header>
+          <div class="setting-row" data-setting-row="reduceMotion">
+            <div class="setting-copy"><strong>reduce motion</strong><span>follows your desktop by default</span></div>
+            <div class="setting-control">
+              <div class="segmented" role="tablist" aria-label="reduce motion">
+                <span class="segmented-thumb" style={`--index: ${['system', 'on', 'off'].indexOf(current.ReduceMotion)}; --count: 3`}></span>
+                {#each [{ value: 'system', label: 'system' }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }] as option (option.value)}
+                  <button type="button" role="tab" aria-selected={current.ReduceMotion === option.value} tabindex={current.ReduceMotion === option.value ? 0 : -1} on:click={() => setValue('ReduceMotion', option.value)}>{option.label}</button>
+                {/each}
               </div>
-            {/each}
-          </section>
-        {/if}
-      {/each}
+            </div>
+          </div>
+        </section>
+      {/if}
 
-      {#if !query}
-        <section class="settings-card danger-card" data-settings-card="data">
+      {#if matches('about version build license data folder operation log launcher entry')}
+        <section class="settings-card" data-group="about" data-settings-card="about">
+          <header class="card-heading">
+            <span class="card-icon" aria-hidden="true"><Icon name="home" size={20} /></span>
+            <div><h2>about</h2><p>this build and where it keeps its files</p></div>
+          </header>
+          <div class="setting-row" data-setting-row="version">
+            <div class="setting-copy"><strong>version</strong></div>
+            <div class="setting-control"><span class="value-text">{version || '0.2.3'}</span></div>
+          </div>
+          <div class="setting-row" data-setting-row="build">
+            <div class="setting-copy"><strong>build</strong><span>short sha and build time</span></div>
+            <div class="setting-control"><span class="value-text mono">{sha || 'dev'}{built ? ` · ${built}` : ''}</span></div>
+          </div>
+          <div class="setting-row" data-setting-row="license">
+            <div class="setting-copy"><strong>license</strong></div>
+            <div class="setting-control"><span class="value-text">{license}</span></div>
+          </div>
+          <div class="setting-row" data-setting-row="dataFolder">
+            <div class="setting-copy"><strong>data folder</strong><span>settings, log and operations</span></div>
+            <div class="setting-control">
+              <code class="path-value" title={dataFolder}>{dataFolder}</code>
+              <button type="button" class="quiet-button" on:click={() => run('open', () => service.OpenStateFolder())}>open</button>
+            </div>
+          </div>
+          <div class="setting-row" data-setting-row="operationLog">
+            <div class="setting-copy"><strong>operation log</strong><span>one line per finished step</span></div>
+            <div class="setting-control"><span class="value-text mono">{stateInfo?.Operations || ''} · {displaySize(stateInfo?.OperationsSize || 0)}</span></div>
+          </div>
+          <div class="setting-row" data-setting-row="launcher">
+            <div class="setting-copy"><strong>launcher entry</strong><span>menu entry in your applications folder</span></div>
+            <div class="setting-control">
+              <span class="status-chip" class:ok={health?.DesktopEntry === 'installed'} class:bad={health?.DesktopEntry !== 'installed'}>{health?.DesktopEntry || 'not installed'}</span>
+              {#if chips.launcher}<span class="result-chip">{chips.launcher}</span>{/if}
+              <button type="button" class="quiet-button" disabled={busy.launcher} on:click={toggleLauncher}>
+                {health?.DesktopEntry === 'installed' ? 'remove' : 'install'}
+                {#if busy.launcher}<span class="spinner" aria-hidden="true"></span>{/if}
+              </button>
+            </div>
+          </div>
+        </section>
+      {/if}
+
+      {#if matches('data reset settings clear history')}
+        <section class="settings-card danger-card" data-group="data" data-settings-card="data">
           <header class="card-heading">
             <span class="card-icon danger" aria-hidden="true"><Icon name="alarm-clock" size={20} /></span>
-            <div>
-              <h2>data</h2>
-              <p>these delete only arch-clear's own files</p>
-            </div>
+            <div><h2>data</h2><p>these delete only arch-clear's own files</p></div>
           </header>
           <div class="setting-row" data-setting-row="resetSettings">
-            <div class="setting-copy">
-              <strong>reset settings</strong>
-              <span>restore every option to its default</span>
-            </div>
+            <div class="setting-copy"><strong>reset settings</strong><span>restore every option to its default</span></div>
             <div class="setting-control">
-              <button type="button" class="danger-button" on:click={() => askConfirm({ title: 'reset settings?', items: [{ path: stateInfo?.Settings || 'settings.json', size: 'file' }], run: () => service.ResetSettings() })}>reset</button>
+              {#if chips.reset}<span class="result-chip">{chips.reset}</span>{/if}
+              <button type="button" class="danger-button" on:click={() => { confirmAction = { title: 'reset settings?', items: [{ path: stateInfo?.Settings || 'settings.json', size: 'file' }], run: async () => { current = await service.ResetSettings() } }; confirmError = '' }}>reset</button>
             </div>
           </div>
           <div class="setting-row" data-setting-row="clearHistory">
-            <div class="setting-copy">
-              <strong>clear history</strong>
-              <span>delete the operations log</span>
-            </div>
+            <div class="setting-copy"><strong>clear history</strong><span>delete the operations log</span></div>
             <div class="setting-control">
-              <button type="button" class="danger-button" on:click={() => askConfirm({ title: 'clear history?', items: [{ path: stateInfo?.Operations || 'operations.log', size: 'file' }], run: () => service.ClearHistory() })}>clear</button>
+              {#if chips.history}<span class="result-chip">{chips.history}</span>{/if}
+              <button type="button" class="danger-button" on:click={() => { confirmAction = { title: 'clear history?', items: [{ path: stateInfo?.Operations || 'operations.log', size: 'file' }], run: async () => { await service.ClearHistory() } }; confirmError = '' }}>clear</button>
             </div>
           </div>
         </section>
@@ -428,7 +273,19 @@
       busy={confirmBusy}
       error={confirmError}
       onCancel={() => (confirmAction = null)}
-      onConfirm={runConfirm}
+      onConfirm={async () => {
+        confirmBusy = true
+        confirmError = ''
+        try {
+          await confirmAction.run()
+          chips = { ...chips, [confirmAction.title.startsWith('reset') ? 'reset' : 'history']: 'done' }
+          confirmAction = null
+        } catch (cause) {
+          confirmError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+        } finally {
+          confirmBusy = false
+        }
+      }}
     />
   {/if}
 </section>
@@ -478,7 +335,6 @@
     width: 100%;
     border: 0;
     outline: 0;
-    appearance: none;
     background: transparent;
     color: var(--ink-text);
     font: 13px var(--font-ui);
@@ -497,6 +353,7 @@
   .settings-categories button {
     display: flex;
     align-items: center;
+    gap: 10px;
     height: 40px;
     padding: 0 12px;
     border: 0;
@@ -524,6 +381,8 @@
   }
 
   .settings-card {
+    display: flex;
+    flex-direction: column;
     padding: 24px;
     border: 1px solid var(--ink-hairline);
     border-radius: 16px;
@@ -636,127 +495,6 @@
     color: var(--ink-text);
   }
 
-  .dropdown {
-    position: relative;
-  }
-
-  .dropdown-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.075);
-    color: var(--ink-text);
-    cursor: pointer;
-    font: 12px var(--font-ui);
-    text-transform: lowercase;
-  }
-
-  .dropdown-pill svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-width: 1.8;
-  }
-
-  .dropdown-list {
-    position: absolute;
-    right: 0;
-    z-index: 5;
-    min-width: 140px;
-    margin: 6px 0 0;
-    padding: 4px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 10px;
-    background: #1c1d22;
-    list-style: none;
-  }
-
-  .dropdown-list button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    height: 32px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--ink-text-dim);
-    cursor: pointer;
-    font: 12px var(--font-ui);
-    text-align: left;
-    text-transform: lowercase;
-  }
-
-  .dropdown-list button:hover,
-  .dropdown-list button[aria-selected='true'] {
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--ink-text);
-  }
-
-  .switch {
-    position: relative;
-    width: 40px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.16);
-    cursor: pointer;
-    transition: background 200ms var(--easing);
-  }
-
-  .switch[aria-checked='true'] {
-    background: var(--screen-accent);
-  }
-
-  .switch span {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #fff;
-    transition: transform 200ms var(--easing);
-  }
-
-  .switch[aria-checked='true'] span {
-    transform: translateX(16px);
-  }
-
-  .icon-button {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--ink-text-dim);
-    cursor: pointer;
-  }
-
-  .icon-button:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--ink-text);
-  }
-
-  .icon-button svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-width: 1.8;
-  }
-
   .quiet-button,
   .danger-button {
     display: inline-flex;
@@ -787,13 +525,6 @@
     opacity: 0.6;
   }
 
-  .health-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-
   .status-chip {
     display: inline-flex;
     align-items: center;
@@ -816,13 +547,6 @@
     color: var(--tier-risk);
   }
 
-  .chip-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
   .result-chip {
     color: var(--ok);
     font: 11px var(--font-ui);
@@ -831,7 +555,7 @@
 
   .path-value {
     overflow: hidden;
-    max-width: 320px;
+    max-width: 300px;
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
     text-overflow: ellipsis;
@@ -872,12 +596,5 @@
     border-radius: 16px;
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
-  }
-
-  :global(.reduce-motion *),
-  :global(.reduce-motion *::before),
-  :global(.reduce-motion *::after) {
-    transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
   }
 </style>

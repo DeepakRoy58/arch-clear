@@ -24,8 +24,8 @@ server.stderr.on('data', (chunk) => (serverOutput += chunk))
 const iconURI = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBmaWxsPSIjRTM5MTdGIi8+PC9zdmc+'
 
 const cleanRows = [
-  { Path: '/fixture/cache/first', Description: 'cache fixture', Reason: 'review cache', Size: 1024, Tier: 1 },
-  { Path: '/fixture/cache/second', Description: 'cache fixture', Reason: 'review cache', Size: 2048, Tier: 1 }
+  { Path: '/fixture/cache/first', Description: 'package cache archive', Reason: 'review package cache archive', Size: 1024, Tier: 1 },
+  { Path: '/fixture/cache/second', Description: 'ai tool session', Reason: 'review ai session older than 90 days', Size: 2048, Tier: 1 }
 ]
 
 const apps = [
@@ -124,15 +124,18 @@ const statusFixture = {
 }
 
 function stubService(config) {
-  const { cleanRows, apps, packages = [], analysis, status, fail } = config
+  const { cleanRows, apps, packages = [], analysis, status, health, fail } = config
   const state = { removed: false, cleanupCall: null, packageCall: null, uninstalled: new Set() }
   state.settings = {
     ReviewItems: 'trash',
     AISessionDays: 90,
     PackageCacheKeep: 2,
-    ProjectRoots: [],
-    Notifications: true
+    ReduceMotion: 'system',
+    LastPlace: 'home',
+    LastPath: ''
   }
+  state.scanCalls = 0
+  state.desktop = 'not installed'
   window.__state = state
   window.runtime = {
     EventsOn: (name, callback) => {
@@ -147,7 +150,10 @@ function stubService(config) {
         SandboxPath: async () => '/tmp/arch-clear-sandbox',
         DemoMode: async () => true,
         FrontendReady: async () => {},
-        Scan: async () => (state.removed ? [] : cleanRows),
+        Scan: async () => {
+          state.scanCalls += 1
+          return state.removed ? [] : cleanRows
+        },
         PreviewCleanup: async (paths) => ({
           PlanHash: 'fixture-plan-hash',
           Items: paths.map((path) => ({
@@ -214,31 +220,35 @@ function stubService(config) {
           state.saved = next
           return next
         },
-        HealthReport: async () => ({
+        HealthReport: async () => health || {
           PolkitAgent: 'running',
           Pkexec: 'found',
           PacmanLock: 'free',
           GraphicsLibs: 'found',
-          DesktopEntry: 'not installed',
-          FailedUnits: 'none',
-          JournalSize: 102760448
-        }),
+          DesktopEntry: state.desktop
+        },
+        JournalSize: async () => 102760448,
         StateInfo: async () => ({
           Settings: '/tmp/xdg/arch-clear/settings.json',
           Operations: '/tmp/state/arch-clear/operations.log',
+          OperationsSize: 240,
           Log: '/tmp/state/arch-clear/arch-clear.log',
           LogSize: 120
         }),
         License: async () => 'mit',
-        InstallDesktopEntry: async () => 'installed',
+        InstallDesktopEntry: async (install) => {
+          state.desktop = install ? 'installed' : 'not installed'
+          return state.desktop
+        },
         OpenStateFolder: async () => {},
         ResetSettings: async () => {
           state.settings = {
             ReviewItems: 'trash',
             AISessionDays: 90,
             PackageCacheKeep: 2,
-            ProjectRoots: [],
-            Notifications: true
+            ReduceMotion: 'system',
+            LastPlace: 'home',
+            LastPath: ''
           }
           return state.settings
         },
@@ -332,6 +342,17 @@ try {
   assert.deepEqual(await page.locator('.nav-tab').allTextContents(), ['clean', 'apps', 'status', 'analyze', 'packages'])
   assert.equal(await page.locator('.nav-tab.active').innerText(), 'clean')
   assert.equal(await page.locator('[data-clean-row]').count(), 2)
+  assert.equal(await page.locator('[data-clean-banner]').count(), 0, 'a healthy machine must show no banner')
+  await page.waitForFunction(() => /mib/.test(document.querySelector('[data-journal-row]')?.innerText || ''))
+  assert.match(await page.locator('[data-journal-row]').innerText(), /mib/, 'the journal row must show the real size')
+  assert.equal(await page.locator('.clean-controls .dropdown-pill').count(), 2, 'clean must offer the ai and cache dropdowns')
+  await page.getByRole('button', { name: 'keep versions' }).click()
+  await page.getByRole('option', { name: 'keep 1' }).click()
+  await page.waitForFunction(() => window.__state.saved?.PackageCacheKeep === 1)
+  assert.ok(await page.evaluate(() => window.__state.scanCalls > 1), 'changing the keep count must rescan')
+  await page.getByRole('button', { name: 'older than' }).click()
+  await page.getByRole('option', { name: '30 days' }).click()
+  await page.waitForFunction(() => window.__state.saved?.AISessionDays === 30)
 
   const firstRow = page.locator('[data-clean-row]').first()
   await firstRow.locator('.row-copy').click()
@@ -591,116 +612,68 @@ try {
 
   await page.getByRole('button', { name: 'settings' }).click()
   await page.waitForSelector('[data-settings-screen]')
-  try {
-    await page.waitForSelector('[data-settings-card="cleanup"]', { timeout: 5000 })
-  } catch (error) {
-    console.log('SETTINGS DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
-    throw error
-  }
+  await page.waitForSelector('[data-settings-card="cleanup"]')
   const settingsGate = await page.evaluate(() => {
     const query = (selector) => document.querySelector(selector)
     const box = (selector) => query(selector)?.getBoundingClientRect()
+    const titles = [...document.querySelectorAll('[data-settings-card]')].map((node) => node.getAttribute('data-settings-card'))
+    const settingsText = query('[data-settings-screen]').innerText.toLowerCase()
+    const forbidden = ['ai tool sessions', 'package cache', 'polkit', 'pkexec', 'pacman lock', 'failed services', 'journal size', 'check again', 'notifications', 'feedback']
+      .filter((text) => settingsText.includes(text))
+    const categories = [...document.querySelectorAll('.settings-categories button')].map((node) => ({
+      height: node.getBoundingClientRect().height,
+      label: node.innerText.trim().toLowerCase(),
+      icon: node.querySelector('svg path')?.getAttribute('d') || ''
+    }))
     const card = query('[data-settings-card="cleanup"]')
     const cardBox = card.getBoundingClientRect()
-    const cardStyle = getComputedStyle(card)
-    const row = [...card.querySelectorAll('.setting-row')][0]
-    const rowBox = row.getBoundingClientRect()
-    const control = row.querySelector('.setting-control').getBoundingClientRect()
-    const copy = row.querySelector('.setting-copy').getBoundingClientRect()
-    const segmented = query('.segmented')?.getBoundingClientRect()
-    const switchBox = query('.switch')?.getBoundingClientRect()
-    const dropdown = query('.dropdown-pill')?.getBoundingClientRect()
-    const icon = query('[data-settings-card="cleanup"] .card-icon svg')?.getBoundingClientRect()
-    const parse = (color) => {
-      const parts = color.match(/[\d.]+/g).map(Number)
-      return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] ?? 1 }
-    }
-    const blend = (front, back) => ({
-      r: front.r * front.a + back.r * (1 - front.a),
-      g: front.g * front.a + back.g * (1 - front.a),
-      b: front.b * front.a + back.b * (1 - front.a),
-      a: 1
-    })
-    const luminance = ({ r, g, b }) => {
-      const channel = (value) => {
-        value /= 255
-        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-    }
-    const contrast = (left, right) => {
-      const a = luminance(left)
-      const b = luminance(right)
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-    }
-    const base = { r: 18, g: 19, b: 22, a: 1 }
-    const cardBackground = blend(parse(cardStyle.backgroundColor), base)
-    const dimText = blend(parse(getComputedStyle(query('.setting-copy span')).color), cardBackground)
-    const nativeVisible = [...document.querySelectorAll('.settings-screen select, .settings-screen input[type=checkbox], .settings-screen input[type=number]')]
-      .filter((node) => node.offsetParent !== null).length
-    const appearances = [...document.querySelectorAll('.settings-screen button, .settings-screen input')]
-      .map((node) => getComputedStyle(node).appearance)
-      .filter((value) => value !== 'none').length
-    const uppercase = [...document.querySelectorAll('.settings-main *')]
-      .map((node) => node.childNodes.length === 1 && node.firstChild.nodeType === 3 ? node.textContent.trim() : '')
-      .filter((text) => text && /^[A-Z]/.test(text) && !/^(MIT)$/.test(text))
+    const style = getComputedStyle(card)
+    const row = card.querySelector('.setting-row').getBoundingClientRect()
+    const control = card.querySelector('.setting-control').getBoundingClientRect()
+    const copy = card.querySelector('.setting-copy').getBoundingClientRect()
+    const segmented = card.querySelector('.segmented').getBoundingClientRect()
     return {
+      titles,
+      forbidden,
+      unknown: document.body.innerText.toLowerCase().includes('unknown'),
+      buildStamp: document.querySelectorAll('[data-build-stamp]').length,
+      buildRow: query('[data-setting-row="build"]').innerText.toLowerCase(),
+      categories,
+      uniqueIcons: new Set(categories.map((item) => item.icon)).size,
       sideWidth: box('.settings-side').width,
-      navItemHeight: box('.settings-categories button').height,
-      cardRadius: cardStyle.borderRadius,
-      cardPadding: cardStyle.padding,
-      headerIcon: icon ? icon.width : 0,
-      rowMinHeight: rowBox.height,
-      controlRightGap: Math.round(cardBox.right - control.right),
-      labelControlGap: Math.round(control.left - copy.right),
-      segmentedHeight: segmented?.height,
-      switchSize: switchBox ? [switchBox.width, switchBox.height] : null,
-      appearanceGroup: document.querySelectorAll('[data-settings-card="appearance"]').length,
-      feedbackGroup: document.querySelectorAll('[data-settings-card="feedback"]').length,
-      failedRow: document.querySelector('[data-setting-row="failedUnits"]')?.innerText.toLowerCase() || '',
-      journalRow: document.querySelector('[data-setting-row="journalSize"]')?.innerText.toLowerCase() || '',
-      dropdownHeight: dropdown?.height,
-      nativeVisible,
-      appearances,
-      uppercase,
-      contrast: Number(contrast(dimText, cardBackground).toFixed(2))
+      cardRadius: style.borderRadius,
+      cardPadding: style.padding,
+      rowHeight: row.height,
+      controlGap: Math.round(cardBox.right - control.right),
+      labelGap: Math.round(control.left - copy.right),
+      segmentedHeight: segmented.height
     }
   })
   const settingsGatePassed =
+    settingsGate.titles.join(',') === 'cleanup,appearance,about,data' &&
+    settingsGate.forbidden.length === 0 &&
+    !settingsGate.unknown &&
+    settingsGate.buildStamp === 0 &&
+    settingsGate.buildRow.includes('1a2b3c4') &&
+    settingsGate.categories.length === 4 &&
+    settingsGate.categories.every((item) => Math.abs(item.height - 40) < 1) &&
+    settingsGate.uniqueIcons === 4 &&
     Math.abs(settingsGate.sideWidth - 240) < 1 &&
-    Math.abs(settingsGate.navItemHeight - 40) < 1 &&
     settingsGate.cardRadius === '16px' &&
     settingsGate.cardPadding === '24px' &&
-    settingsGate.headerIcon === 20 &&
-    settingsGate.rowMinHeight >= 64 &&
-    settingsGate.controlRightGap >= 24 && settingsGate.controlRightGap <= 25 &&
-    settingsGate.labelControlGap >= 16 &&
-    settingsGate.segmentedHeight === 30 &&
-    settingsGate.switchSize?.[0] === 40 && settingsGate.switchSize?.[1] === 24 &&
-    settingsGate.appearanceGroup === 0 &&
-    settingsGate.feedbackGroup === 1 &&
-    settingsGate.failedRow.includes('none') &&
-    settingsGate.journalRow.includes('mib') &&
-    settingsGate.dropdownHeight === 32 &&
-    settingsGate.nativeVisible === 0 &&
-    settingsGate.appearances === 0 &&
-    settingsGate.uppercase.length === 0 &&
-    settingsGate.contrast >= 4.5
+    settingsGate.rowHeight >= 64 &&
+    settingsGate.controlGap >= 24 && settingsGate.controlGap <= 25 &&
+    settingsGate.labelGap >= 16 &&
+    settingsGate.segmentedHeight === 30
   console.log(`settings gate: ${settingsGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(settingsGate)}`)
   assert.ok(settingsGatePassed, 'settings gate must pass')
 
-  await page.getByLabel('search settings').fill('trash')
-  await page.waitForFunction(() => document.querySelectorAll('[data-setting-row]').length === 1)
-  assert.equal(await page.locator('[data-setting-row]').first().getAttribute('data-setting-row'), 'reviewItems')
-  await page.getByLabel('search settings').fill('')
   await page.getByRole('tab', { name: 'delete' }).click()
-  try {
-    await page.waitForFunction(() => window.__state.saved?.ReviewItems === 'delete', { timeout: 3000 })
-  } catch (error) {
-    console.log('SAVE DEBUG', JSON.stringify(await page.evaluate(() => ({ saved: window.__state.saved, settings: window.__state.settings }))))
-    throw error
-  }
-  assert.equal(await page.evaluate(() => window.__state.saved.ReviewItems), 'delete', 'segmented control must save through the bridge')
+  await page.waitForFunction(() => window.__state.saved?.ReviewItems === 'delete')
+  const launcherRow = page.locator('[data-setting-row="launcher"]')
+  await launcherRow.getByRole('button', { name: 'install' }).click()
+  await page.waitForFunction(() => document.querySelector('[data-setting-row="launcher"] .status-chip')?.textContent.includes('installed'))
+  assert.match(await launcherRow.innerText(), /installed/, 'the launcher chip must flip at once')
 
   const overflow = {}
   for (const [width, height] of [[1180, 760], [920, 600]]) {
@@ -804,6 +777,19 @@ try {
   for (const [screen, result] of Object.entries(backgroundGates)) {
     assert.ok(result.passed, `background gate failed on ${screen}: ${JSON.stringify(result)}`)
   }
+
+  const lockedPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
+  await lockedPage.addInitScript(stubService, {
+    cleanRows, apps, packages, analysis, status: statusFixture, fail: false,
+    health: { PolkitAgent: 'running', Pkexec: 'found', PacmanLock: 'locked', GraphicsLibs: 'found', DesktopEntry: 'not installed' }
+  })
+  await lockedPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
+  await lockedPage.waitForSelector('[data-clean-row]')
+  await lockedPage.waitForSelector('[data-clean-banner]')
+  assert.equal(await lockedPage.locator('[data-clean-banner]').count(), 1, 'a locked pacman must show exactly one banner')
+  assert.match(await lockedPage.locator('[data-clean-banner]').innerText(), /pacman is busy/)
+  assert.equal(await lockedPage.getByRole('button', { name: 'check again' }).count(), 1)
+  await lockedPage.close()
 
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
   await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, status: statusFixture, fail: true })

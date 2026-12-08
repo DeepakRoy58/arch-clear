@@ -11,7 +11,6 @@
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
-  import { notifications } from './preferences'
 
   const primaryTabs = ['clean', 'apps', 'status', 'analyze', 'packages']
   let items = []
@@ -33,7 +32,6 @@
   let toastTimers = new Map()
   let cleanupCategories = new Map()
   let sandboxPath = ''
-  $: buildSha = buildLabel.match(/\(([0-9a-f]+)/)?.[1] || 'dev'
 
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
@@ -70,7 +68,6 @@
       }
       if (!service) service = window.runtime ? window.go?.api?.Service : null
       if (!service) throw new Error('The Wails backend API is unavailable.')
-      buildLabel = (await service.BuildInfo?.()) || ''
       sandboxPath = (await service.SandboxPath?.()) || ''
       if (typeof window.runtime?.EventsOn === 'function') {
         const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
@@ -108,7 +105,6 @@
   }
 
   function notify({ id = `toast-${++toastSeq}`, kind = 'info', title, detail = '', ttl = 3000 }) {
-    if (!$notifications) return id
     if (toastTimers.has(id)) clearTimeout(toastTimers.get(id))
     const toast = { id, kind, title, detail }
     const existing = toasts.findIndex((item) => item.id === id)
@@ -280,11 +276,9 @@
       </div>
     </header>
 
-    <span class="build-stamp" data-build-stamp>build {buildSha}</span>
-
     <main class="app-main" data-main-content>
       {#if activeTab === 'clean'}
-        <CleanScreen {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} />
+        <CleanScreen {service} {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} onRescan={rescan} />
       {:else if activeTab === 'apps'}
         <AppsScreen {service} />
       {:else if activeTab === 'status'}
@@ -560,16 +554,6 @@
     color: var(--tint-analyze-accent);
     font: 10px var(--font-num);
     text-transform: lowercase;
-  }
-
-  .build-stamp {
-    position: absolute;
-    bottom: 8px;
-    left: 12px;
-    z-index: 2;
-    color: var(--ink-text-faint);
-    font: 11px var(--font-num);
-    pointer-events: none;
   }
 
   .top-chrome {
