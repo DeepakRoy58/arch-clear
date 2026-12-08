@@ -70,7 +70,7 @@
       <input aria-label="Search packages" bind:value={search} placeholder="name or description">
     </div>
 
-    <button class="add-to-cleanup-btn" style="margin-left: 16px; padding: 6px 12px; border: 1px solid var(--ink-hairline); border-radius: var(--radius-pill); background: var(--ink-card); color: var(--ink-text-dim); font: 11px var(--font-mono); text-transform: lowercase; cursor: pointer;" aria-label="add selected packages to cleanup">
+    <button class="add-to-cleanup-btn" style="margin-left: 16px; padding: 6px 12px; border: 1px solid var(--ink-hairline); border-radius: var(--radius-pill); background: var(--ink-card); color: var(--ink-text-dim); font: 11px var(--font-ui); text-transform: lowercase; cursor: pointer;" aria-label="add selected packages to cleanup">
       add to cleanup
     </button>
   </header>
@@ -214,7 +214,7 @@
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -289,7 +289,7 @@
     min-height: 30px;
     padding: 0 8px;
     color: var(--ink-text-faint);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
   }
 
   .package-list-rows {
@@ -337,7 +337,7 @@
   .package-row-size {
     overflow: hidden;
     color: var(--ink-text);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -345,7 +345,7 @@
 
   .package-name small {
     color: var(--ink-text-dim);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
   }
 
   .package-row-size {
@@ -357,7 +357,7 @@
   .package-state {
     padding: 4px 8px;
     border-radius: var(--radius-pill);
-    font: 8px var(--font-mono);
+    font: 8px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -385,7 +385,7 @@
 
   .package-repository {
     color: var(--screen-accent);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -423,12 +423,12 @@
   .package-dependencies > header span,
   .package-readonly-note {
     color: var(--ink-text-dim);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
   }
 
   .package-facts strong {
     color: var(--ink-text);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     font-weight: 400;
   }
 
@@ -440,7 +440,7 @@
   .package-dependencies h3 {
     margin: 0;
     color: var(--ink-text);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     font-weight: 500;
   }
 
@@ -456,7 +456,7 @@
     border-radius: var(--radius-pill);
     background: var(--ink-card-raised);
     color: var(--ink-text-dim);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
   }
 
   .package-readonly-note {

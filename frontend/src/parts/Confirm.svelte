@@ -71,7 +71,7 @@
   header p {
     margin: 0 0 16px;
     color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
+    font: 12px var(--font-ui);
   }
 
   .confirm-list {
@@ -95,14 +95,14 @@
   .confirm-list code {
     overflow: hidden;
     color: var(--ink-text);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .confirm-list span {
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
   }
 
   .confirm-error {
@@ -111,7 +111,7 @@
     border: 1px solid var(--tier-risk);
     border-radius: var(--radius-chip);
     color: var(--tier-risk);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     text-transform: lowercase;
   }
 
