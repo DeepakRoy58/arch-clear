@@ -13,6 +13,8 @@
   ]
 
   let expandedPaths = []
+  let shownSize = 0
+  let animationFrame = 0
 
   $: groups = groupDefinitions.map((group) => ({
     ...group,
@@ -25,7 +27,33 @@
   $: tierWidths = tierTotals.map((size) =>
     totalSize > 0 ? `${(size / totalSize) * 100}%` : '33.333%'
   )
-  $: reclaimableParts = displaySize(totalSize).split(' ')
+  $: animateTo(totalSize)
+  $: reclaimableParts = displaySize(shownSize).split(' ')
+
+  function animateTo(target) {
+    if (typeof window === 'undefined') {
+      shownSize = target
+      return
+    }
+    cancelAnimationFrame(animationFrame)
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion')
+    if (reduce) {
+      shownSize = target
+      return
+    }
+    const from = shownSize
+    const delta = target - from
+    if (!delta) return
+    const start = performance.now()
+    const step = (now) => {
+      const progress = Math.min(1, (now - start) / 600)
+      const eased = 1 - (1 - progress) ** 3
+      shownSize = from + delta * eased
+      if (progress < 1) animationFrame = requestAnimationFrame(step)
+      else shownSize = target
+    }
+    animationFrame = requestAnimationFrame(step)
+  }
 
   function toggleExpanded(path) {
     expandedPaths = expandedPaths.includes(path)
@@ -38,7 +66,7 @@
   <header class="clean-summary">
     <div class="reclaimable">
       <p>reclaimable</p>
-      <strong>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
+      <strong data-reclaimable-bytes={Math.round(shownSize)}>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
     </div>
 
     <div class="tier-bar" role="img" aria-label="safe, review, and risk space">
