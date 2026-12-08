@@ -448,16 +448,17 @@ try {
   assert.deepEqual([headerCheckbox.width, headerCheckbox.height], [20, 20])
   const rows = page.locator('[data-leftover-row]')
   assert.ok(await rows.count() >= 4, 'the pacman fixture must show at least 4 rows')
-  const firstRow = rows.first()
-  assert.equal((await firstRow.boundingBox()).height, 36, 'leftover rows must be 36 px')
-  assert.equal((await firstRow.locator('.leftover-label').boundingBox()).width, 160, 'label column must be 160 px')
-  assert.match(await firstRow.locator('.leftover-path').innerText(), /^~/, 'home paths must show a tilde')
-  assert.match(await firstRow.locator('.leftover-size').innerText(), /^(\d|empty|\?)/, 'the size column must be a size')
+  const firstLeftover = rows.first()
+  assert.equal((await firstLeftover.boundingBox()).height, 36, 'leftover rows must be 36 px')
+  assert.equal((await firstLeftover.locator('.leftover-label').boundingBox()).width, 160, 'label column must be 160 px')
+  const configRow = page.locator('[data-leftover-row="/fixture/root/.config/firefox"]')
+  assert.match(await configRow.locator('.leftover-path').innerText(), /^~/, 'home paths must show a tilde')
+  assert.match(await firstLeftover.locator('.leftover-size').innerText(), /^(\d|empty|\?)/, 'the size column must be a size')
   const speculative = page.locator('[data-leftover-row="/fixture/root/.config/firefox-backup"] input')
   assert.equal(await speculative.isChecked(), false, 'speculative rows start unticked')
   assert.equal(await page.locator('.apps-count').innerText(), '1 apps · 200.0 mib')
   const appsFooterText = await page.locator('.apps-count').innerText()
-  assert.equal(await page.locator('.remove-pill').innerText(), 'remove 1')
+  assert.equal(await page.locator('.remove-pill').innerText(), 'remove 3')
   assert.equal(await page.locator('.mini-app-icon').count(), 1)
   await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
 
@@ -641,15 +642,27 @@ try {
   await page.waitForSelector('[data-package-row]')
   assert.equal(await page.locator('[data-package-row]').count(), 2, 'packages must render the inventory')
   assert.equal(await page.locator('.package-row .package-icon svg').count(), 2, 'package rows must render icons')
-  await page.locator('[data-package-row="old-lib"]').click()
+  await page.locator('[data-package-row="old-lib"] .package-select').click()
   assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'old-lib')
-  await page.getByRole('button', { name: 'updates' }).click()
+  await page.getByRole('button', { name: 'updates', exact: true }).click()
   assert.equal(await page.locator('[data-package-row]').count(), 1, 'updates filter must keep the update row')
   assert.equal(await page.locator('[data-package-row="old-lib"]').count(), 1)
-  await page.getByRole('button', { name: 'orphans' }).click()
+  await page.getByRole('button', { name: 'orphans', exact: true }).click()
   assert.equal(await page.locator('[data-package-row]').count(), 1, 'orphans filter must keep the orphan row')
-  await page.getByRole('button', { name: 'all packages' }).click()
-  assert.equal(await page.locator('[data-package-row]').count(), 2, 'all packages must restore both rows')
+  await page.getByRole('button', { name: 'all', exact: true }).click()
+  assert.equal(await page.locator('[data-package-row]').count(), 2, 'all must restore both rows')
+  assert.equal(await page.locator('[data-removal-preview]').count(), 0, 'no preview without a tick')
+  await page.locator('[data-package-row="old-lib"] .package-check').check()
+  await page.waitForSelector('[data-removal-preview] .preview-row')
+  await page.waitForSelector('[data-packages-footer]')
+  assert.equal(await page.locator('[data-removal-preview] .preview-row').count(), 1)
+  assert.match(await page.locator('[data-packages-footer]').innerText(), /^1 packages · /)
+  assert.equal(await page.locator('[data-packages-footer] .remove-pill').innerText(), 'remove 1')
+  await page.locator('[data-packages-footer] .remove-pill').click()
+  await page.waitForSelector('.confirm-dialog')
+  assert.equal(await page.locator('.confirm-dialog .confirm-action').innerText(), 'remove 1')
+  await page.locator('.confirm-dialog .confirm-action').click()
+  await page.waitForSelector('[data-removal-preview]', { state: 'detached' })
   assert.equal(pageErrors.length, 0, `packages page errors: ${pageErrors.join('; ')}`)
   await page.screenshot({ path: '/tmp/arch-clear-packages.png' })
 
@@ -815,6 +828,29 @@ try {
     const file = `/tmp/arch-clear-bg-${screen}.png`
     await page.screenshot({ path: file })
     const measured = JSON.parse(execFileSync('python3', ['../tools/pngpixel.py', file], { cwd, encoding: 'utf8' }))
+    const scrollbar = await page.evaluate(() => {
+      const scrollers = [...document.querySelectorAll('*')].filter((node) => {
+        const style = getComputedStyle(node)
+        return (style.overflowY === 'auto' || style.overflowY === 'scroll') && node.offsetHeight > 0
+      })
+      const gutter = scrollers.map((node) => node.offsetWidth - node.clientWidth)
+      let checked = 0
+      const violations = []
+      for (const node of scrollers) {
+        const edge = node.getBoundingClientRect().right - (node.offsetWidth - node.clientWidth)
+        for (const child of node.querySelectorAll('*')) {
+          if (!child.textContent.trim()) continue
+          checked += 1
+          if (child.getBoundingClientRect().right > edge - 12) {
+            violations.push(`${child.tagName.toLowerCase()}.${String(child.className).split(' ')[0] || ''}`)
+          }
+        }
+      }
+      return { scrollers: scrollers.length, gutter: [...new Set(gutter)], checked, violations: violations.slice(0, 5) }
+    })
+    const scrollbarPassed = scrollbar.gutter.every((value) => Math.abs(value - 8) <= 1) && scrollbar.violations.length === 0
+    console.log(`scrollbar gate ${screen}: ${scrollbarPassed ? 'PASS' : 'FAIL'} ${JSON.stringify(scrollbar)}`)
+    assert.ok(scrollbarPassed, `scrollbar gate failed on ${screen}`)
     const rootBackground = await page.evaluate(() => getComputedStyle(document.querySelector('.app-window')).backgroundImage)
     const radialCount = (rootBackground.match(/radial-gradient/g) || []).length
     const passed = measured.delta >= 12 && measured.corner_max <= 0x0c && measured.saturated === 0 && radialCount === 2

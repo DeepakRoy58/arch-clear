@@ -306,6 +306,7 @@
     flex-direction: column;
     gap: 16px;
     min-height: 0;
+    padding-right: 16px;
     overflow-y: auto;
   }
 
@@ -376,7 +377,7 @@
     flex-direction: column;
     gap: 16px;
     min-height: 0;
-    padding-right: 4px;
+    padding-right: 16px;
     overflow-y: auto;
   }
 
