@@ -363,12 +363,12 @@
         <span aria-hidden="true">›</span>
         <button type="button" on:click={() => (history = history.slice(0, index + 2))}>{crumb.Path.split('/').filter(Boolean).at(-1)}</button>
       {/each}
-      <button type="button" class="up-button" aria-label="go up" disabled={history.length <= 1} on:click={goUp}>↑</button>
+      <button type="button" class="up-button" aria-label="go up" disabled={history.length <= 1} title={history.length <= 1 ? 'already at the top folder' : 'go up one folder'} on:click={goUp}>↑</button>
       <span class="breadcrumb-spacer"></span>
       <button type="button" class="refresh-button" aria-label="refresh folder" on:click={() => load(current.Path)}>
         {#if loading}<span class="spinner" aria-hidden="true"></span>{:else}⟳{/if}
       </button>
-      <button type="button" class="cancel-button" aria-label="cancel scan" disabled={!loading} on:click={cancel}>✕</button>
+      <button type="button" class="cancel-button" aria-label="cancel scan" disabled={!loading} title={loading ? 'cancel this scan' : 'nothing is scanning'} on:click={cancel}>✕</button>
     </div>
 
     <div class="distribution" data-distribution>

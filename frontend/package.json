@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:preview": "node tests/preview.mjs",
     "design-lint": "bash ../tools/design-lint.sh",
-    "test:e2e": "node tests/e2e.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "test:controls": "node tests/dead-buttons.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",
