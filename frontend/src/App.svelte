@@ -25,6 +25,8 @@
   let progressSteps = []
   let selectedPaths = []
   let stopProgressListener = null
+  let buildLabel = ''
+  $: buildSha = buildLabel.match(/\(([0-9a-f]+)/)?.[1] || 'dev'
 
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
@@ -54,8 +56,14 @@
     window.addEventListener('unhandledrejection', handleStartupError)
 
     try {
-      service = window.runtime ? window.go?.api?.Service : null
+      service = null
+      if (import.meta.env.VITE_E2E) {
+        const { createHttpService } = await import('./api/http')
+        service = createHttpService()
+      }
+      if (!service) service = window.runtime ? window.go?.api?.Service : null
       if (!service) throw new Error('The Wails backend API is unavailable.')
+      buildLabel = (await service.BuildInfo?.()) || ''
       if (typeof window.runtime?.EventsOn === 'function') {
         const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
         if (typeof unsubscribe === 'function') stopProgressListener = unsubscribe
@@ -185,6 +193,8 @@
         </button>
       </div>
     </header>
+
+    <span class="build-stamp" data-build-stamp>build {buildSha}</span>
 
     <main class="app-main" data-main-content>
       {#if activeTab === 'clean'}
@@ -470,6 +480,16 @@
 
   .screen-tint.active {
     opacity: 1;
+  }
+
+  .build-stamp {
+    position: absolute;
+    bottom: 8px;
+    left: 12px;
+    z-index: 2;
+    color: var(--ink-text-faint);
+    font: 11px var(--font-num);
+    pointer-events: none;
   }
 
   .top-chrome {

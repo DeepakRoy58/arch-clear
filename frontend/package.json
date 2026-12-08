@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig tsconfig.json && tsc --noEmit",
     "test": "vitest run",
     "test:preview": "node tests/preview.mjs",
-    "design-lint": "bash ../tools/design-lint.sh"
+    "design-lint": "bash ../tools/design-lint.sh",
+    "test:e2e": "node tests/e2e.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",
