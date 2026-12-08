@@ -192,7 +192,7 @@
       {:else if activeTab === 'history'}
         <History />
       {:else}
-        <Settings />
+        <Settings {service} />
       {/if}
     </main>
 

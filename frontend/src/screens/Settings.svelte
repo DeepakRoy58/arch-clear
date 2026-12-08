@@ -1,7 +1,20 @@
 <script>
+  import { onMount } from 'svelte'
+
+  export let service = null
+
   let trashReviewItems = true
   let reduceMotion = false
   let sessionThreshold = 90
+  let buildLine = ''
+
+  onMount(async () => {
+    try {
+      buildLine = (await service?.BuildInfo?.()) || ''
+    } catch {
+      buildLine = ''
+    }
+  })
 </script>
 
 <section class="settings-screen">
@@ -24,6 +37,6 @@
       <input type="checkbox" bind:checked={reduceMotion} />
     </label>
     <div class="setting-row"><span>install desktop entry</span><button type="button">install</button></div>
-    <div class="setting-row"><span>about</span><span>arch-clear v0.1.0</span></div>
+    <div class="setting-row" data-build-info><span>about</span><span>{buildLine || 'arch-clear'}</span></div>
   </div>
 </section>

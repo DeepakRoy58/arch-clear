@@ -11,6 +11,7 @@ import (
 
 	"arch-clear/frontend"
 	"arch-clear/internal/api"
+	"arch-clear/internal/buildinfo"
 	"arch-clear/internal/run"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -18,8 +19,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-const version = "0.2.2"
 
 // Main logs process startup and dispatches the supported command-line forms.
 func Main(args []string) int {
@@ -33,7 +32,7 @@ func Main(args []string) int {
 // Run dispatches supported command-line forms.
 func Run(args []string) int {
 	if len(args) == 1 && args[0] == "--version" {
-		fmt.Printf("arch-clear v%s\n", version)
+		fmt.Println(buildinfo.String())
 		return 0
 	}
 	if len(args) == 1 && args[0] == "helper" {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"arch-clear/internal/hostdata"
+	"arch-clear/internal/buildinfo"
 	"arch-clear/internal/plan"
 	"arch-clear/internal/run"
 	"arch-clear/internal/scan/browser"
@@ -61,6 +62,11 @@ func (s *Service) SetProgressEmitter(emit func(run.Progress)) {
 // DemoMode reports whether destructive operations are disabled for this process.
 func (s *Service) DemoMode() bool {
 	return run.IsDemoMode()
+}
+
+// BuildInfo returns the link-time build identity shown in settings.
+func (s *Service) BuildInfo() string {
+	return buildinfo.String()
 }
 
 // FrontendReady records that the mounted frontend reached its backend API.
