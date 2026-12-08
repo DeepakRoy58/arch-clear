@@ -295,7 +295,7 @@
   .process-heading h2 {
     margin: 0;
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -321,7 +321,7 @@
     border-radius: var(--radius-chip);
     background: var(--ink-card-raised);
     color: var(--ink-text-dim);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -341,7 +341,7 @@
   .status-value span {
     align-self: baseline;
     color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
   }
 
   .status-sparkline {
@@ -369,7 +369,7 @@
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-card);
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
   }
 
   .status-refresh-error {
@@ -380,7 +380,7 @@
     overflow: hidden;
     margin: 4px 0 0;
     color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -408,7 +408,7 @@
   .process-heading > div span,
   .process-snapshot {
     color: var(--ink-text-faint);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
   }
 
   .process-snapshot {
@@ -426,7 +426,7 @@
     overflow: hidden;
     border-bottom: 1px solid var(--ink-hairline);
     color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;

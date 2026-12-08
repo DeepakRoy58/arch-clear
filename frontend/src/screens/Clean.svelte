@@ -115,14 +115,14 @@
   .reclaimable p {
     margin: 0 0 4px;
     color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
+    font: 12px var(--font-ui);
     text-transform: lowercase;
   }
 
   .reclaimable strong {
     display: block;
     color: var(--ink-text);
-    font: 400 56px/1 var(--font-mono);
+    font: 400 56px/1 var(--font-ui);
     letter-spacing: -0.07em;
   }
 
@@ -183,7 +183,7 @@
   .group-heading h2 {
     margin: 0;
     color: var(--ink-text);
-    font: 500 12px var(--font-mono);
+    font: 500 12px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -191,7 +191,7 @@
   .row-size,
   .child-paths span {
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
   }
 
   .item-list {
@@ -274,7 +274,7 @@
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
-    font: 16px var(--font-mono);
+    font: 16px var(--font-ui);
   }
 
   .path-toggle:hover,
@@ -294,7 +294,7 @@
   .child-paths code {
     overflow: hidden;
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

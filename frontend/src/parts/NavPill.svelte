@@ -81,7 +81,7 @@
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
-    font: 13px var(--font-mono);
+    font: 13px var(--font-ui);
     text-transform: lowercase;
     transition: background var(--motion-hover) var(--easing), color var(--motion-hover) var(--easing);
   }

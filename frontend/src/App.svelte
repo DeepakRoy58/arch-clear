@@ -576,7 +576,7 @@
 
   .selection-count {
     color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
+    font: 12px var(--font-ui);
   }
 
   .screen-footer .footer-action {
@@ -585,7 +585,7 @@
     padding: 0 24px;
     background: var(--pill-white);
     color: var(--pill-text);
-    font: 13px var(--font-mono);
+    font: 13px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -618,7 +618,7 @@
   .dialog-label {
     margin: 0 0 var(--space-8);
     color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
+    font: 12px var(--font-ui);
     text-transform: lowercase;
   }
 

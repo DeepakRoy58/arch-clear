@@ -198,7 +198,7 @@
   .analysis-actions {
     gap: 10px;
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
   }
 
   .root-mark {
@@ -209,7 +209,7 @@
     border: 1px solid var(--ink-hairline);
     border-radius: 7px;
     color: var(--screen-accent);
-    font: 15px var(--font-mono);
+    font: 15px var(--font-ui);
   }
 
   .read-only-label {
@@ -227,7 +227,7 @@
     background: var(--ink-card);
     color: var(--ink-text);
     cursor: pointer;
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
   }
 
   .analysis-actions button:disabled {
@@ -260,12 +260,12 @@
   .analysis-state,
   .scan-warning {
     color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
   }
 
   .volume-stat strong {
     color: var(--ink-text);
-    font: 15px var(--font-mono);
+    font: 15px var(--font-ui);
     font-weight: 400;
   }
 
@@ -354,7 +354,7 @@
 
   .strata-index {
     color: var(--screen-accent);
-    font: 10px var(--font-mono);
+    font: 10px var(--font-ui);
   }
 
   .strata-copy {
@@ -367,7 +367,7 @@
   .strata-size {
     overflow: hidden;
     color: var(--ink-text);
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -421,7 +421,7 @@
 
   .map-cell strong {
     overflow: hidden;
-    font: 11px var(--font-mono);
+    font: 11px var(--font-ui);
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -429,7 +429,7 @@
 
   .map-cell span {
     color: var(--ink-text-dim);
-    font: 9px var(--font-mono);
+    font: 9px var(--font-ui);
   }
 
   .analysis-footnote {

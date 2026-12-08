@@ -117,6 +117,24 @@ input, textarea, select, button {
   font: var(--font-num);
 }
 
+/* Numbers, sizes and paths use jetbrains mono; every word uses inter */
+code,
+kbd,
+samp,
+.row-size,
+.selection-count,
+.app-sort-size,
+.apps-count,
+.package-row-size,
+.status-value,
+.removal-size,
+.confirm-item-size,
+.tier-size,
+.tier-count,
+[data-num] {
+  font-family: var(--font-num);
+}
+
 /* Monospace only for specific data- attributes carrying paths/numbers */
 [data-data] {
   font: var(--font-num);
