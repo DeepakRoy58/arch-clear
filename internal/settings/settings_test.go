@@ -20,7 +20,7 @@ func TestLoadReturnsDefaultsWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got.ReviewItems != "trash" || got.AISessionDays != 90 || got.PackageCacheKeep != 2 || got.ReduceMotion != "system" {
+	if got.ReviewItems != "trash" || got.AISessionDays != 90 || got.PackageCacheKeep != 2 || !got.Notifications {
 		t.Fatalf("defaults = %+v", got)
 	}
 }
@@ -32,7 +32,7 @@ func TestSaveLoadRoundTripAndReset(t *testing.T) {
 		AISessionDays:    30,
 		PackageCacheKeep: 3,
 		ProjectRoots:     []string{"/work/b", "/work/a", "/work/a"},
-		ReduceMotion:     "on",
+		Notifications:    false,
 	}
 	if err := Save(want); err != nil {
 		t.Fatalf("save: %v", err)
@@ -41,7 +41,7 @@ func TestSaveLoadRoundTripAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got.ReviewItems != "delete" || got.AISessionDays != 30 || got.PackageCacheKeep != 3 || got.ReduceMotion != "on" {
+	if got.ReviewItems != "delete" || got.AISessionDays != 30 || got.PackageCacheKeep != 3 || got.Notifications {
 		t.Fatalf("round trip = %+v", got)
 	}
 	if len(got.ProjectRoots) != 2 || got.ProjectRoots[0] != "/work/a" {
@@ -69,11 +69,10 @@ func TestSaveLoadRoundTripAndReset(t *testing.T) {
 func TestSaveRejectsInvalidValues(t *testing.T) {
 	withConfigDir(t)
 	for _, bad := range []Settings{
-		{ReviewItems: "shred", AISessionDays: 90, PackageCacheKeep: 2, ReduceMotion: "system"},
-		{ReviewItems: "trash", AISessionDays: 7, PackageCacheKeep: 2, ReduceMotion: "system"},
-		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 4, ReduceMotion: "system"},
-		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 2, ReduceMotion: "always"},
-		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 2, ReduceMotion: "system", ProjectRoots: []string{"relative"}},
+		{ReviewItems: "shred", AISessionDays: 90, PackageCacheKeep: 2},
+		{ReviewItems: "trash", AISessionDays: 7, PackageCacheKeep: 2},
+		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 4},
+		{ReviewItems: "trash", AISessionDays: 90, PackageCacheKeep: 2, ProjectRoots: []string{"relative"}},
 	} {
 		if err := Save(bad); err == nil {
 			t.Fatalf("Save(%+v) accepted invalid values", bad)

@@ -11,6 +11,7 @@
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import { displaySize } from './displaySize'
+  import { notifications } from './preferences'
 
   const primaryTabs = ['clean', 'apps', 'status', 'analyze', 'packages']
   let items = []
@@ -107,6 +108,7 @@
   }
 
   function notify({ id = `toast-${++toastSeq}`, kind = 'info', title, detail = '', ttl = 3000 }) {
+    if (!$notifications) return id
     if (toastTimers.has(id)) clearTimeout(toastTimers.get(id))
     const toast = { id, kind, title, detail }
     const existing = toasts.findIndex((item) => item.id === id)

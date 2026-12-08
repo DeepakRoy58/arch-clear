@@ -17,7 +17,7 @@ type Settings struct {
 	AISessionDays    int      `json:"aiSessionDays"`
 	PackageCacheKeep int      `json:"packageCacheKeep"`
 	ProjectRoots     []string `json:"projectRoots"`
-	ReduceMotion     string   `json:"reduceMotion"`
+	Notifications    bool     `json:"notifications"`
 	LastPlace        string   `json:"lastPlace"`
 	LastPath         string   `json:"lastPath"`
 }
@@ -29,7 +29,7 @@ func Defaults() Settings {
 		AISessionDays:    90,
 		PackageCacheKeep: 2,
 		ProjectRoots:     []string{},
-		ReduceMotion:     "system",
+		Notifications:    true,
 		LastPlace:        "home",
 		LastPath:         "",
 	}
@@ -70,11 +70,6 @@ func (s Settings) Validate() error {
 	case 1, 2, 3, 5:
 	default:
 		return fmt.Errorf("unsupported package cache keep count %d", s.PackageCacheKeep)
-	}
-	switch s.ReduceMotion {
-	case "system", "on", "off":
-	default:
-		return fmt.Errorf("unsupported reduce motion value %q", s.ReduceMotion)
 	}
 	for _, root := range s.ProjectRoots {
 		if !filepath.IsAbs(root) || filepath.Clean(root) != root {

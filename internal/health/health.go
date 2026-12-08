@@ -2,6 +2,7 @@
 package health
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,20 +11,22 @@ import (
 
 // Report holds one status word per check.
 type Report struct {
-	PolkitAgent    string `json:"polkitAgent"`
-	Pkexec         string `json:"pkexec"`
-	PacmanLock     string `json:"pacmanLock"`
-	GraphicsLibs   string `json:"graphicsLibs"`
-	DesktopEntry   string `json:"desktopEntry"`
+	PolkitAgent  string `json:"polkitAgent"`
+	Pkexec       string `json:"pkexec"`
+	PacmanLock   string `json:"pacmanLock"`
+	GraphicsLibs string `json:"graphicsLibs"`
+	DesktopEntry string `json:"desktopEntry"`
+	FailedUnits  string `json:"failedUnits"`
+	JournalSize  int64  `json:"journalSize"`
 }
 
 const (
-	Running     = "running"
-	Missing     = "missing"
-	Found       = "found"
-	Free        = "free"
-	Locked      = "locked"
-	Installed   = "installed"
+	Running      = "running"
+	Missing      = "missing"
+	Found        = "found"
+	Free         = "free"
+	Locked       = "locked"
+	Installed    = "installed"
 	NotInstalled = "not installed"
 )
 
@@ -35,6 +38,8 @@ func Check() Report {
 		PacmanLock:   pacmanLock(),
 		GraphicsLibs: graphicsLibs(),
 		DesktopEntry: desktopEntry(),
+		FailedUnits:  failedUnits(),
+		JournalSize:  journalSize(),
 	}
 }
 
@@ -70,6 +75,69 @@ func polkitAgent() string {
 		return Missing
 	}
 	return Missing
+}
+
+func failedUnits() string {
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return Missing
+	}
+	output, err := exec.Command("systemctl", "--failed", "--no-legend", "--plain").Output()
+	if err != nil {
+		return Missing
+	}
+	count := 0
+	for _, line := range strings.Split(string(output), "\n") {
+		if strings.TrimSpace(line) != "" {
+			count++
+		}
+	}
+	if count == 0 {
+		return "none"
+	}
+	return fmt.Sprintf("%d failed", count)
+}
+
+func journalSize() int64 {
+	if _, err := exec.LookPath("journalctl"); err != nil {
+		return 0
+	}
+	output, err := exec.Command("journalctl", "--disk-usage").Output()
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(output))
+	for index, field := range fields {
+		if field == "up" && index+1 < len(fields) {
+			return parseHumanBytes(fields[index+1])
+		}
+	}
+	return 0
+}
+
+func parseHumanBytes(text string) int64 {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return 0
+	}
+	multiplier := int64(1)
+	switch text[len(text)-1] {
+	case 'K':
+		multiplier = 1024
+	case 'M':
+		multiplier = 1024 * 1024
+	case 'G':
+		multiplier = 1024 * 1024 * 1024
+	case 'T':
+		multiplier = 1024 * 1024 * 1024 * 1024
+	}
+	if multiplier != 1 {
+		text = text[:len(text)-1]
+	}
+	var value float64
+	if _, err := fmt.Sscanf(text, "%f", &value); err != nil {
+		return 0
+	}
+	return int64(value * float64(multiplier))
 }
 
 func pacmanLock() string {

@@ -2,13 +2,15 @@
   import { onDestroy, onMount } from 'svelte'
   import Icon from '../icons/Icon.svelte'
   import Confirm from '../parts/Confirm.svelte'
+  import { displaySize } from '../displaySize'
+  import { notifications } from '../preferences'
 
   export let service
 
   const categories = [
     { key: 'cleanup', label: 'cleanup', group: 'cleanup' },
     { key: 'system', label: 'system', group: 'system' },
-    { key: 'appearance', label: 'appearance', group: 'appearance' },
+    { key: 'feedback', label: 'feedback', group: 'feedback' },
     { key: 'about', label: 'about', group: 'about' }
   ]
 
@@ -32,11 +34,11 @@
   let saveTimer = null
   let pendingSave = null
 
-  $: visibleGroups = filterGroups(current, query)
+  $: visibleGroups = filterGroups(current, query, health)
 
-  function filterGroups(settings, text) {
+  function filterGroups(settings, text, healthReport) {
     const needle = text.trim().toLowerCase()
-    return groupList(settings)
+    return groupList(settings, healthReport)
       .map((group) => ({
         ...group,
         rows: group.rows.filter((row) => {
@@ -48,7 +50,7 @@
       .filter((group) => group.rows.length > 0)
   }
 
-  function groupList(settings) {
+  function groupList(settings, healthReport) {
     if (!settings) return []
     return [
       {
@@ -68,21 +70,23 @@
         icon: 'cpu',
         description: 'read only checks of the tools cleanup needs',
         rows: [
-          { key: 'polkitAgent', title: 'polkit agent', description: 'asks for your password when root is needed', kind: 'health', status: health?.PolkitAgent },
-          { key: 'pkexec', title: 'pkexec', description: 'runs the privileged steps', kind: 'health', status: health?.Pkexec },
-          { key: 'pacmanLock', title: 'pacman lock', description: 'another package operation holds the database lock', kind: 'health', status: health?.PacmanLock },
-          { key: 'graphicsLibs', title: 'graphics libraries', description: 'webkit and gtk libraries for this window', kind: 'health', status: health?.GraphicsLibs },
-          { key: 'desktopEntry', title: 'desktop entry', description: 'menu entry in your applications folder', kind: 'desktop', status: health?.DesktopEntry },
+          { key: 'polkitAgent', title: 'polkit agent', description: 'asks for your password when root is needed', kind: 'health', status: healthReport?.PolkitAgent },
+          { key: 'pkexec', title: 'pkexec', description: 'runs the privileged steps', kind: 'health', status: healthReport?.Pkexec },
+          { key: 'pacmanLock', title: 'pacman lock', description: 'another package operation holds the database lock', kind: 'health', status: healthReport?.PacmanLock },
+          { key: 'graphicsLibs', title: 'graphics libraries', description: 'webkit and gtk libraries for this window', kind: 'health', status: healthReport?.GraphicsLibs },
+          { key: 'desktopEntry', title: 'desktop entry', description: 'menu entry in your applications folder', kind: 'desktop', status: healthReport?.DesktopEntry },
+          { key: 'failedUnits', title: 'failed services', description: 'systemd units that failed to start', kind: 'health', status: healthReport?.FailedUnits },
+          { key: 'journalSize', title: 'journal size', description: 'archived and active system journals', kind: 'value', value: healthReport ? displaySize(healthReport.JournalSize) : '', mono: true },
           { key: 'checkAgain', title: 'check again', description: 'rerun the checks above', kind: 'check' }
         ]
       },
       {
-        key: 'appearance',
-        title: 'appearance',
+        key: 'feedback',
+        title: 'feedback',
         icon: 'layers',
-        description: 'how this window moves',
+        description: 'what the app tells you after an action',
         rows: [
-          { key: 'reduceMotion', title: 'reduce motion', description: 'follows your desktop by default', kind: 'segmented', options: [{ value: 'system', label: 'system' }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }] }
+          { key: 'notifications', title: 'notifications', description: 'show a toast after each cleanup', kind: 'switch' }
         ]
       },
       {
@@ -126,10 +130,10 @@
 
   const fieldFor = {
     reviewItems: 'ReviewItems',
+    notifications: 'Notifications',
     aiSessionDays: 'AISessionDays',
     packageCacheKeep: 'PackageCacheKeep',
     projectRoots: 'ProjectRoots',
-    reduceMotion: 'ReduceMotion'
   }
 
   function valueOf(key) {
@@ -141,13 +145,7 @@
     if (!field) return
     current = { ...current, [field]: value }
     scheduleSave({ [field]: value })
-    if (field === 'ReduceMotion') applyMotion(value)
-  }
-
-  function applyMotion(value) {
-    if (typeof document === 'undefined') return
-    const on = value === 'on' || (value === 'system' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-    document.documentElement.classList.toggle('reduce-motion', Boolean(on))
+    if (field === 'Notifications') notifications.set(value)
   }
 
   async function runAction(key, action) {
@@ -241,7 +239,7 @@
       stateInfo = await service.StateInfo()
       license = (await service.License()) || 'mit'
       buildLine = (await service.BuildInfo()) || ''
-      applyMotion(current.ReduceMotion)
+      notifications.set(current.Notifications)
     } catch (cause) {
       error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
