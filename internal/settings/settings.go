@@ -18,6 +18,8 @@ type Settings struct {
 	PackageCacheKeep int      `json:"packageCacheKeep"`
 	ProjectRoots     []string `json:"projectRoots"`
 	ReduceMotion     string   `json:"reduceMotion"`
+	LastPlace        string   `json:"lastPlace"`
+	LastPath         string   `json:"lastPath"`
 }
 
 // Defaults returns the built-in preference set.
@@ -28,6 +30,8 @@ func Defaults() Settings {
 		PackageCacheKeep: 2,
 		ProjectRoots:     []string{},
 		ReduceMotion:     "system",
+		LastPlace:        "home",
+		LastPath:         "",
 	}
 }
 
@@ -76,6 +80,9 @@ func (s Settings) Validate() error {
 		if !filepath.IsAbs(root) || filepath.Clean(root) != root {
 			return fmt.Errorf("project root %q is not a clean absolute path", root)
 		}
+	}
+	if s.LastPath != "" && (!filepath.IsAbs(s.LastPath) || filepath.Clean(s.LastPath) != s.LastPath) {
+		return fmt.Errorf("last path %q is not a clean absolute path", s.LastPath)
 	}
 	return nil
 }

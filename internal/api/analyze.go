@@ -22,6 +22,10 @@ type FolderEntry struct {
 	IsDir     bool
 	Protected bool
 	Reason    string
+	Mount      bool
+	NoAccess   bool
+	CanMark    bool
+	MarkReason string
 }
 
 // FolderReport is the measured content of one folder level.
@@ -30,9 +34,10 @@ type FolderReport struct {
 	Total       int64
 	FreeBytes   int64
 	VolumeTotal int64
-	Entries   []FolderEntry
-	Protected bool
-	Reason    string
+	Entries    []FolderEntry
+	Protected  bool
+	Reason     string
+	Unreadable int
 }
 
 // AnalyzeFolder measures one folder level. An empty path means the home folder.
@@ -74,11 +79,15 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 	if err != nil {
 		return FolderReport{}, fmt.Errorf("read folder: %w", err)
 	}
+	home, _ := os.UserHomeDir()
 	for _, child := range children {
 		if child.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 		childPath := filepath.Join(path, child.Name())
+		if isSkippedMount(childPath) {
+			continue
+		}
 		childInfo, err := os.Lstat(childPath)
 		if err != nil {
 			continue
@@ -86,14 +95,34 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 		if childInfo.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		size, files := measure(childPath, rootDevice)
-		entry := FolderEntry{Name: child.Name(), Path: childPath, Size: size, Files: files, IsDir: childInfo.IsDir()}
+		entry := FolderEntry{Name: child.Name(), Path: childPath, IsDir: childInfo.IsDir()}
+		if childInfo.IsDir() {
+			if stat, ok := childInfo.Sys().(*syscall.Stat_t); ok && uint64(stat.Dev) != rootDevice {
+				entry.Mount = true
+			} else {
+				entry.Size, entry.Files = measure(childPath, rootDevice)
+			}
+			if handle, openErr := os.Open(childPath); openErr != nil {
+				entry.NoAccess = true
+				report.Unreadable++
+			} else {
+				handle.Close()
+			}
+		} else {
+			entry.Size, entry.Files = measure(childPath, rootDevice)
+		}
 		if guard.IsProtected(childPath) {
 			entry.Protected = true
-			entry.Reason = "protected system path"
+			if home != "" && (childPath == home || strings.HasPrefix(childPath, home+string(filepath.Separator))) {
+				entry.Reason = "protected"
+			} else {
+				entry.Reason = "system path, use clean"
+			}
 		}
+		entry.MarkReason = MarkForbidden(childPath)
+		entry.CanMark = entry.MarkReason == ""
 		report.Entries = append(report.Entries, entry)
-		report.Total += size
+		report.Total += entry.Size
 	}
 	entries := report.Entries
 	sort.Slice(entries, func(i, j int) bool {
@@ -104,6 +133,32 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 	})
 	report.Entries = entries
 	return report, nil
+}
+
+// MarkForbidden reports why path cannot be marked for removal.
+func MarkForbidden(path string) string {
+	if !filepath.IsAbs(path) {
+		return "protected"
+	}
+	home, _ := os.UserHomeDir()
+	if home != "" && (path == home || strings.HasPrefix(path, home+string(filepath.Separator))) {
+		if guard.IsProtected(path) {
+			return "protected"
+		}
+		return ""
+	}
+	if guard.IsProtected(path) {
+		return "system path, use clean"
+	}
+	return "system path, use clean"
+}
+
+func isSkippedMount(path string) bool {
+	switch path {
+	case "/proc", "/sys", "/dev", "/run":
+		return true
+	}
+	return false
 }
 
 func filesystemSpace(path string) (int64, int64, error) {
