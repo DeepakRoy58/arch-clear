@@ -79,7 +79,7 @@
   .confirm-list {
     max-height: 320px;
     margin: 0 0 16px;
-    padding: 0;
+    padding: 0 16px 0 0;
     overflow-y: auto;
     list-style: none;
     border-top: 1px solid var(--ink-hairline);

@@ -465,6 +465,7 @@
 
   .process-scroll {
     max-height: calc(100vh - 420px);
+    padding-right: 16px;
     overflow-y: auto;
   }
 

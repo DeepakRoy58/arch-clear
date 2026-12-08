@@ -2,14 +2,21 @@
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
   import Icon from '../icons/Icon.svelte'
+  import Confirm from '../parts/Confirm.svelte'
 
   export let service
 
   const filters = [
-    { key: 'all', label: 'all packages' },
-    { key: 'updates', label: 'updates' },
-    { key: 'orphans', label: 'orphans' }
+    { key: 'all', label: 'all' },
+    { key: 'explicit', label: 'explicit' },
+    { key: 'dependency', label: 'dependency' },
+    { key: 'orphans', label: 'orphans' },
+    { key: 'foreign', label: 'foreign' },
+    { key: 'large', label: 'large' },
+    { key: 'updates', label: 'updates' }
   ]
+
+  const protectedNames = new Set(['base', 'linux', 'linux-lts', 'pacman', 'glibc', 'systemd', 'filesystem', 'coreutils', 'bash', 'polkit'])
 
   let packages = []
   let loading = true
@@ -17,33 +24,121 @@
   let filter = 'all'
   let search = ''
   let selectedId = ''
-  let addingToCleanup = false
+  let ticked = new Set()
+  let preview = null
+  let previewError = ''
+  let previewTimer = null
+  let confirmOpen = false
+  let confirmBusy = false
 
   $: filteredPackages = packages.filter((pkg) => {
     const matchesFilter =
       filter === 'all' ||
-      (filter === 'updates' && pkg.UpdateAvailable) ||
-      (filter === 'orphans' && pkg.Orphan)
+      (filter === 'explicit' && pkg.InstallReason === 'explicit') ||
+      (filter === 'dependency' && pkg.InstallReason === 'dependency') ||
+      (filter === 'orphans' && pkg.Orphan) ||
+      (filter === 'foreign' && pkg.Foreign) ||
+      (filter === 'large' && pkg.Size > 100 * 1024 * 1024) ||
+      (filter === 'updates' && pkg.UpdateAvailable)
     const query = search.trim().toLowerCase()
     return matchesFilter && (!query || `${pkg.Name} ${pkg.Description}`.toLowerCase().includes(query))
   })
-  $: selectedPackage = filteredPackages.find((pkg) => pkg.Name === selectedId) || filteredPackages[0] || null
-  $: filterCount = (key) => key === 'all'
-    ? packages.length
-    : packages.filter((pkg) => key === 'updates' ? pkg.UpdateAvailable : pkg.Orphan).length
+  $: selectedPackage = packages.find((pkg) => pkg.Name === selectedId) || filteredPackages[0] || null
+  $: tickedPackages = packages.filter((pkg) => ticked.has(pkg.Name))
+  $: tickedSize = tickedPackages.reduce((total, pkg) => total + pkg.Size, 0)
+  $: confirmItems = (preview?.Packages || []).map((pkg) => ({ path: pkg.Name, size: displaySize(pkg.Size) }))
+
+  function count(key) {
+    if (key === 'all') return packages.length
+    if (key === 'explicit') return packages.filter((pkg) => pkg.InstallReason === 'explicit').length
+    if (key === 'dependency') return packages.filter((pkg) => pkg.InstallReason === 'dependency').length
+    if (key === 'orphans') return packages.filter((pkg) => pkg.Orphan).length
+    if (key === 'foreign') return packages.filter((pkg) => pkg.Foreign).length
+    if (key === 'large') return packages.filter((pkg) => pkg.Size > 100 * 1024 * 1024).length
+    return packages.filter((pkg) => pkg.UpdateAvailable).length
+  }
+
+  function isProtected(pkg) {
+    return protectedNames.has(pkg.Name) || pkg.Name.startsWith('linux')
+  }
+
+  function toggleTick(name) {
+    const next = new Set(ticked)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    ticked = next
+    schedulePreview()
+  }
+
+  function selectAllOrphans() {
+    const next = new Set(ticked)
+    for (const pkg of packages) {
+      if (pkg.Orphan && !isProtected(pkg)) next.add(pkg.Name)
+    }
+    ticked = next
+    schedulePreview()
+  }
+
+  function clearSelection() {
+    ticked = new Set()
+    preview = null
+    previewError = ''
+  }
+
+  function schedulePreview() {
+    if (previewTimer) clearTimeout(previewTimer)
+    if (!ticked.size) {
+      preview = null
+      previewError = ''
+      return
+    }
+    previewTimer = setTimeout(loadPreview, 300)
+  }
+
+  async function loadPreview() {
+    previewError = ''
+    try {
+      preview = await service.PreviewPackageRemoval([...ticked])
+    } catch (cause) {
+      preview = null
+      previewError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    }
+  }
 
   async function loadPackages() {
     loading = true
     error = ''
     try {
-      if (!service?.Packages) throw new Error('The pacman package database is unavailable.')
+      if (!service?.Packages) throw new Error('the pacman package database is unavailable')
       packages = await service.Packages()
       selectedId = packages[0]?.Name || ''
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
       loading = false
     }
+  }
+
+  async function confirmRemoval() {
+    if (!preview || confirmBusy) return
+    confirmBusy = true
+    const names = preview.Packages.map((pkg) => pkg.Name)
+    try {
+      const result = await service.ExecutePackageRemoval(names, preview.PlanHash)
+      if (!result.Finished) throw new Error('removal did not finish')
+      confirmOpen = false
+      ticked = new Set()
+      preview = null
+      await loadPackages()
+    } catch (cause) {
+      previewError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      confirmBusy = false
+    }
+  }
+
+  function reasonChip(pkg) {
+    return pkg.InstallReason === 'explicit' ? 'explicit' : pkg.InstallReason === 'dependency' ? 'dependency' : ''
   }
 
   onMount(loadPackages)
@@ -59,103 +154,138 @@
           aria-pressed={filter === option.key}
           aria-label={option.label}
           on:click={() => (filter = option.key)}
-        >{option.label}<span>{filterCount(option.key)}</span></button>
+        >{option.label}<span>{count(option.key)}</span></button>
       {/each}
+      <button type="button" class="quiet-button" on:click={selectAllOrphans} disabled={!count('orphans')}>select all orphans</button>
     </div>
-
     <div class="package-search">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="10.8" cy="10.8" r="6.8"></circle>
-        <path d="m16 16 5 5"></path>
-      </svg>
-      <input aria-label="Search packages" bind:value={search} placeholder="name or description">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+      <input aria-label="Search packages" bind:value={search} placeholder="name or description" />
     </div>
   </header>
 
   {#if error}
     <p class="package-empty" role="alert">{error}</p>
   {:else if loading}
-    <p class="package-empty" role="status">Reading the pacman package database…</p>
+    <p class="package-empty" role="status">reading the pacman package database…</p>
   {:else}
-  <div class="packages-layout" data-packages-layout>
-    <aside class="package-list" aria-label="packages">
-      <header class="package-list-heading">
-        <span>{filteredPackages.length} packages</span>
-        <span>name · version · size</span>
-      </header>
-      <div class="package-list-rows">
-        {#each filteredPackages as pkg (pkg.Name)}
-          <button
-            type="button"
-            class="package-row"
-            class:selected={selectedPackage?.Name === pkg.Name}
-            aria-pressed={selectedPackage?.Name === pkg.Name}
-            data-package-row={pkg.Name}
-            on:click={() => (selectedId = pkg.Name)}
-          >
-            <span class="package-icon" aria-hidden="true">
-              <Icon name={pkg.Icon || 'package'} />
-            </span>
-            <span class="package-name">
-              <strong>{pkg.Name}</strong>
-              <small>{pkg.InstallReason ? pkg.InstallReason.replace(/installed/i, 'explicit') : 'explicit'}</small>
-            </span>
-            <span class="package-row-size">{displaySize(pkg.Size)}</span>
-            {#if pkg.UpdateAvailable}
-              <span class="package-state update">update</span>
-            {:else if pkg.Orphan}
-              <span class="package-state orphan">orphan</span>
+    {#if filter === 'updates'}
+      <p class="updates-note">based on the last sync</p>
+    {/if}
+    <div class="packages-layout" data-packages-layout>
+      <aside class="package-list" aria-label="packages">
+        <header class="package-list-heading">
+          <span>{filteredPackages.length} packages</span>
+          <span>name · version · size</span>
+        </header>
+        <div class="package-list-rows">
+          {#each filteredPackages as pkg (pkg.Name)}
+            <div class="package-row" class:selected={selectedPackage?.Name === pkg.Name} data-package-row={pkg.Name}>
+              <input
+                type="checkbox"
+                class="package-check"
+                aria-label={`Remove ${pkg.Name}`}
+                checked={ticked.has(pkg.Name)}
+                disabled={isProtected(pkg)}
+                title={isProtected(pkg) ? 'protected, cannot be removed' : undefined}
+                on:change={() => toggleTick(pkg.Name)}
+              />
+              <button type="button" class="package-select" on:click={() => (selectedId = pkg.Name)}>
+                <span class="package-icon" aria-hidden="true"><Icon name="package" size={16} /></span>
+                <span class="package-name">
+                  <strong>{pkg.Name}</strong>
+                  <small>{pkg.Version} · {displaySize(pkg.Size)}</small>
+                </span>
+                {#if reasonChip(pkg)}<span class="package-chip">{reasonChip(pkg)}</span>{/if}
+                {#if pkg.Foreign}<span class="package-chip foreign">foreign</span>{/if}
+                {#if pkg.Orphan}<span class="package-chip orphan">orphan</span>{/if}
+                {#if isProtected(pkg)}<span class="package-lock" title="protected, cannot be removed">lock</span>{/if}
+                <span class="package-row-size">{displaySize(pkg.Size)}</span>
+              </button>
+            </div>
+          {/each}
+          {#if !filteredPackages.length}
+            <p class="package-empty">no packages match this filter.</p>
+          {/if}
+        </div>
+      </aside>
+
+      <div class="package-side">
+        {#if selectedPackage}
+          <section class="package-detail" aria-label="package details" data-package-detail>
+            <header class="package-detail-heading">
+              <span class="package-repository">{selectedPackage.Group || 'no package group'} · pacman</span>
+              <h2>{selectedPackage.Name}</h2>
+              <p>{selectedPackage.Description || 'no description is provided by the local database.'}</p>
+            </header>
+            <div class="package-facts">
+              <div><span>version</span><strong>{selectedPackage.Version}</strong></div>
+              <div><span>size</span><strong>{displaySize(selectedPackage.Size)}</strong></div>
+              <div><span>reason</span><strong>{reasonChip(selectedPackage) || 'not reported'}</strong></div>
+              <div><span>state</span><strong>{selectedPackage.UpdateAvailable ? `update to ${selectedPackage.UpdateVersion}` : selectedPackage.Orphan ? 'orphan' : selectedPackage.Foreign ? 'foreign' : 'installed'}</strong></div>
+            </div>
+            <section class="package-dependencies" aria-label="dependencies">
+              <header><h3>depends on</h3><span>{selectedPackage.Dependencies.length} listed</span></header>
+              {#if selectedPackage.Dependencies.length}
+                <div class="dependency-list">
+                  {#each selectedPackage.Dependencies as dependency (dependency)}
+                    <button type="button" class="dependency-chip" on:click={() => (selectedId = dependency.replace(/[<>=].*$/, ''))}>{dependency}</button>
+                  {/each}
+                </div>
+              {:else}
+                <p class="package-empty">no dependencies listed.</p>
+              {/if}
+            </section>
+          </section>
+        {/if}
+
+        {#if ticked.size}
+          <section class="removal-preview" aria-label="removal preview" data-removal-preview>
+            <header>
+              <strong>removal preview</strong>
+              <span>{displaySize(preview?.TotalSize || tickedSize)}</span>
+            </header>
+            {#if previewError}
+              <p class="preview-error" role="alert">{previewError}</p>
+            {:else if preview}
+              <div class="preview-rows">
+                {#each preview.Packages as pkg (pkg.Name)}
+                  <div class="preview-row"><span>{pkg.Name}</span><code>{displaySize(pkg.Size)}</code></div>
+                {/each}
+              </div>
+              {#if preview.Packages.some((pkg) => packages.find((item) => item.Name === pkg.Name)?.Foreign)}
+                <p class="preview-warning">foreign packages are not in any repository</p>
+              {/if}
+              {#if preview.Packages.some((pkg) => pkg.Name === 'base-devel' || packages.find((item) => item.Name === pkg.Name)?.Group?.includes('base-devel'))}
+                <p class="preview-warning">member of base-devel</p>
+              {/if}
+            {:else}
+              <p class="package-empty">checking…</p>
             {/if}
-          </button>
-        {/each}
-        {#if !filteredPackages.length}
-          <p class="package-empty">No packages match this filter.</p>
+          </section>
         {/if}
       </div>
-    </aside>
+    </div>
 
-    {#if selectedPackage}
-      <section class="package-detail" aria-label="package details" data-package-detail>
-        <header class="package-detail-heading">
-          <span class="package-repository">{selectedPackage.Group || 'no package group'} · pacman</span>
-          <h2>{selectedPackage.Name}</h2>
-          <p>{selectedPackage.Description || 'No package description is provided by the local database.'}</p>
-        </header>
-
-        <div class="package-facts">
-          <div><span>installed version</span><strong>{selectedPackage.Version}</strong></div>
-          <div><span>installed size</span><strong>{displaySize(selectedPackage.Size)}</strong></div>
-          <div><span>install reason</span><strong>{selectedPackage.InstallReason || 'not reported'}</strong></div>
-          <div><span>state</span><strong>{selectedPackage.UpdateAvailable ? `update to ${selectedPackage.UpdateVersion}` : selectedPackage.Orphan ? 'unrequired dependency' : 'installed'}</strong></div>
-        </div>
-
-        <section class="package-dependencies" aria-label="dependencies">
-          <header>
-            <h3>dependencies</h3>
-            <span>{selectedPackage.Dependencies.length} listed</span>
-          </header>
-          {#if selectedPackage.Dependencies.length}
-            <div class="dependency-list">
-              {#each selectedPackage.Dependencies as dependency (dependency)}
-                <span class="dependency-chip">{dependency}</span>
-              {/each}
-            </div>
-          {:else}
-            <p class="package-empty">No dependencies listed.</p>
-          {/if}
-        </section>
-
-        <footer class="package-readonly-note">
-          <span>{packages.length} installed packages</span>
-          <span>read only · no system changes</span>
-        </footer>
-      </section>
-    {:else}
-      <section class="package-detail package-empty-detail" data-package-detail>
-        <p class="package-empty">Choose a package or change the search.</p>
-      </section>
+    {#if ticked.size}
+      <footer class="packages-footer" data-packages-footer>
+        <span>{ticked.size} packages · {displaySize(tickedSize)}</span>
+        <button type="button" class="quiet-button" on:click={clearSelection}>clear selection</button>
+        <button type="button" class="remove-pill" on:click={() => (confirmOpen = true)}>remove {ticked.size}</button>
+      </footer>
     {/if}
-  </div>
+  {/if}
+
+  {#if confirmOpen}
+    <Confirm
+      items={confirmItems}
+      totalSize={displaySize(preview?.TotalSize || tickedSize)}
+      action={`remove ${ticked.size}`}
+      busy={confirmBusy}
+      error={previewError}
+      onCancel={() => (confirmOpen = false)}
+      onConfirm={confirmRemoval}
+    />
   {/if}
 </section>
 
@@ -165,7 +295,8 @@
     flex-direction: column;
     gap: 12px;
     min-height: 100%;
-    padding-top: 8px;
+    padding: 0 0 8px;
+    font-family: var(--font-ui);
   }
 
   .packages-toolbar,
@@ -173,64 +304,72 @@
   .package-search,
   .package-list-heading,
   .package-row,
+  .package-select,
   .package-facts,
-  .package-dependencies > header,
-  .package-readonly-note {
+  .package-dependencies > header {
     display: flex;
     align-items: center;
   }
 
-  .packages-toolbar,
-  .package-list-heading,
-  .package-dependencies > header,
-  .package-readonly-note {
-    justify-content: space-between;
-  }
-
   .packages-toolbar {
-    min-height: 40px;
+    justify-content: space-between;
     gap: 16px;
+    min-height: 40px;
   }
 
   .package-filters {
+    flex-wrap: wrap;
     gap: 4px;
-    padding: 4px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-pill);
-    background: var(--ink-card);
   }
 
   .package-filters button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 30px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-pill);
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
-    font: 10px var(--font-ui);
+    font: 12px var(--font-ui);
     text-transform: lowercase;
   }
 
+  .package-filters button span {
+    margin-left: 6px;
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
+  }
+
   .package-filters button.active {
+    border-color: var(--ink-hairline);
     background: var(--ink-card-raised);
     color: var(--ink-text);
   }
 
-  .package-filters button span {
-    color: var(--screen-accent);
+  .quiet-button {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .quiet-button:disabled {
+    cursor: default;
+    opacity: 0.5;
   }
 
   .package-search {
     gap: 8px;
-    width: min(320px, 42%);
-    min-height: 34px;
+    width: 220px;
+    height: 36px;
     padding: 0 12px;
     border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-pill);
+    border-radius: 999px;
     background: var(--ink-card);
     color: var(--ink-text-dim);
   }
@@ -251,12 +390,13 @@
     outline: 0;
     background: transparent;
     color: var(--ink-text);
-    font: var(--font-ui);
+    font: 13px var(--font-ui);
   }
 
-  .package-search input::placeholder {
+  .updates-note {
+    margin: 0;
     color: var(--ink-text-faint);
-    font: var(--font-ui);
+    font: 11px var(--font-ui);
   }
 
   .packages-layout {
@@ -268,12 +408,12 @@
   }
 
   .package-list,
-  .package-detail {
+  .package-detail,
+  .removal-preview {
     min-width: 0;
-    overflow: hidden;
     border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
-    background: var(--ink-card);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.045);
   }
 
   .package-list {
@@ -283,30 +423,28 @@
   }
 
   .package-list-heading {
+    justify-content: space-between;
     min-height: 30px;
     padding: 0 8px;
     color: var(--ink-text-faint);
-    font: 9px var(--font-ui);
+    font: 10px var(--font-ui);
   }
 
   .package-list-rows {
     display: grid;
     align-content: start;
     gap: 4px;
+    padding-right: 16px;
     overflow-y: auto;
   }
 
   .package-row {
-    position: relative;
     gap: 10px;
-    min-height: 44px;
-    padding: 8px;
+    min-height: 52px;
+    padding: 6px 8px;
     border: 1px solid transparent;
-    border-radius: var(--radius-row-hover);
+    border-radius: 12px;
     background: transparent;
-    color: var(--ink-text);
-    cursor: pointer;
-    text-align: left;
   }
 
   .package-row:hover,
@@ -315,173 +453,280 @@
     background: var(--ink-card-raised);
   }
 
-  .package-icon {
+  .package-check {
+    width: 18px;
+    height: 18px;
     flex: 0 0 auto;
-    width: 20px;
-    height: 20px;
-    margin-right: 8px;
-    vertical-align: middle;
+    margin: 0;
+    accent-color: #8FA8DA;
+    cursor: pointer;
+  }
+
+  .package-check:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .package-select {
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .package-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--ink-card);
+    color: var(--screen-accent);
   }
 
   .package-name {
     display: grid;
-    flex: 1;
     gap: 2px;
     min-width: 0;
+    flex: 1;
   }
 
-  .package-name strong,
-  .package-row-size {
+  .package-name strong {
     overflow: hidden;
     color: var(--ink-text);
-    font: 10px var(--font-ui);
-    font-weight: 500;
+    font: 600 14px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .package-name small {
+    overflow: hidden;
     color: var(--ink-text-dim);
-    font: 9px var(--font-ui);
+    font: 11px var(--font-num);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .package-row-size {
+  .package-chip {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
     color: var(--ink-text-dim);
-    font-size: 9px;
-    font-weight: 400;
-  }
-
-  .package-state {
-    padding: 4px 8px;
-    border-radius: var(--radius-pill);
-    font: 8px var(--font-ui);
-    text-transform: lowercase;
-  }
-
-  .package-state.update {
-    background: color-mix(in srgb, var(--screen-accent) 18%, transparent);
-    color: var(--screen-accent);
-  }
-
-  .package-state.orphan {
-    background: var(--ink-card-raised);
-    color: var(--ink-text-dim);
-  }
-
-  .package-detail {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    padding: 24px;
-  }
-
-  .package-detail-heading {
-    display: grid;
-    gap: 8px;
-  }
-
-  .package-repository {
-    color: var(--screen-accent);
     font: 10px var(--font-ui);
     text-transform: lowercase;
   }
 
+  .package-chip.foreign {
+    color: #D9A441;
+  }
+
+  .package-chip.orphan {
+    color: #E5534B;
+  }
+
+  .package-lock,
+  .package-row-size {
+    flex: 0 0 auto;
+    color: var(--ink-text-dim);
+    font: 10px var(--font-num);
+  }
+
+  .package-row-size {
+    min-width: 64px;
+    text-align: right;
+    font-size: 11px;
+  }
+
+  .package-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding-right: 16px;
+    overflow-y: auto;
+  }
+
+  .package-detail {
+    flex: 0 0 auto;
+    width: 360px;
+    max-width: 100%;
+    padding: 16px;
+  }
+
   .package-detail-heading h2 {
-    overflow: hidden;
-    margin: 0;
-    color: var(--ink-text);
+    margin: 4px 0 6px;
     font-size: 22px;
-    font-weight: 500;
-    text-overflow: ellipsis;
+    font-weight: 600;
   }
 
   .package-detail-heading p {
-    margin: 0;
+    margin: 0 0 12px;
     color: var(--ink-text-dim);
-    font-size: 12px;
-    line-height: 1.5;
+    font: 12px var(--font-ui);
+  }
+
+  .package-repository {
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
+    text-transform: lowercase;
   }
 
   .package-facts {
-    flex-wrap: wrap;
-    gap: 16px 24px;
-    padding: 16px 0;
+    display: grid;
+    gap: 6px;
+    padding: 10px 0;
     border-top: 1px solid var(--ink-hairline);
     border-bottom: 1px solid var(--ink-hairline);
   }
 
-  .package-facts > div {
-    display: grid;
-    flex: 1 1 130px;
-    gap: 8px;
+  .package-facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font: 11px var(--font-ui);
   }
 
-  .package-facts span,
-  .package-dependencies > header span,
-  .package-readonly-note {
+  .package-facts span {
     color: var(--ink-text-dim);
-    font: 9px var(--font-ui);
   }
 
   .package-facts strong {
-    color: var(--ink-text);
-    font: 11px var(--font-ui);
-    font-weight: 400;
+    overflow: hidden;
+    max-width: 200px;
+    font-weight: 500;
+    font-family: var(--font-num);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .package-dependencies {
-    display: grid;
-    gap: 12px;
+    padding-top: 10px;
+  }
+
+  .package-dependencies > header {
+    justify-content: space-between;
+    margin-bottom: 8px;
   }
 
   .package-dependencies h3 {
     margin: 0;
-    color: var(--ink-text);
-    font: 11px var(--font-ui);
-    font-weight: 500;
+    font: 500 12px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .package-dependencies header span {
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
   }
 
   .dependency-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 4px;
   }
 
   .dependency-chip {
-    padding: 8px 12px;
+    padding: 3px 8px;
     border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-pill);
-    background: var(--ink-card-raised);
+    border-radius: 999px;
+    background: transparent;
     color: var(--ink-text-dim);
-    font: 9px var(--font-ui);
+    cursor: pointer;
+    font: 10px var(--font-num);
   }
 
-  .package-readonly-note {
+  .dependency-chip:hover {
+    color: var(--ink-text);
+  }
+
+  .removal-preview {
+    padding: 14px 16px;
+  }
+
+  .removal-preview header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+
+  .removal-preview header span {
+    font-family: var(--font-num);
+  }
+
+  .preview-rows {
+    display: grid;
+    gap: 2px;
+    max-height: 180px;
+    padding-right: 16px;
+    overflow-y: auto;
+  }
+
+  .preview-row {
+    display: flex;
+    justify-content: space-between;
     gap: 12px;
-    margin-top: auto;
-    padding-top: 12px;
-    border-top: 1px solid var(--ink-hairline);
+    font: 11px var(--font-num);
+  }
+
+  .preview-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .preview-row code {
+    color: var(--ink-text-dim);
+  }
+
+  .preview-warning,
+  .preview-error {
+    margin: 8px 0 0;
+    color: #E5534B;
+    font: 11px var(--font-ui);
+  }
+
+  .packages-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 56px;
+    margin-top: 8px;
+    padding: 8px 16px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    font: 11px var(--font-num);
+  }
+
+  .packages-footer .quiet-button {
+    margin-left: auto;
+  }
+
+  .remove-pill {
+    min-width: 250px;
+    height: 52px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--pill-white);
+    color: var(--pill-text);
+    cursor: pointer;
+    font: 600 13px var(--font-ui);
+    text-transform: lowercase;
   }
 
   .package-empty {
-    padding: 16px;
+    margin: 0;
+    padding: 12px;
     color: var(--ink-text-dim);
-    font-size: 11px;
-    text-align: center;
-  }
-
-  .package-empty-detail {
-    display: grid;
-    place-items: center;
-  }
-
-  @media (max-width: 980px) {
-    .packages-layout {
-      grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.05fr);
-    }
-
-    .package-detail {
-      padding: 16px;
-    }
+    font: 12px var(--font-ui);
   }
 </style>

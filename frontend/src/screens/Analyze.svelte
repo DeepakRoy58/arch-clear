@@ -790,6 +790,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    padding-right: 16px;
     overflow-y: auto;
     flex: 1 1 auto;
   }
