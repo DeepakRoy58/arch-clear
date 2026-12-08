@@ -24,6 +24,7 @@ type Application struct {
 	DesktopFile     string
 	Exec            string
 	Icon            string
+	StartupWMClass  string
 	Categories      []string
 	Size            int64
 	Installed       int64
@@ -189,6 +190,7 @@ func applicationFromEntry(path string, root desktopRoot, values map[string]strin
 		DesktopFile: path,
 		Exec:        execLine,
 		Icon:        resolveIcon(values["Icon"]),
+		StartupWMClass: strings.TrimSpace(values["StartupWMClass"]),
 		Categories:  categories,
 		Startup:     root.startup,
 	}, true
