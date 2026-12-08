@@ -1,13 +1,10 @@
 <script>
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
+  import Icon from '../icons/Icon.svelte'
 
   export let service
 
-  // App source types
-  const sourceTypes = ['pacman', 'aur', 'flatpak', 'appimage']
-
-  // Sort options
   const sortOptions = [
     { key: 'name', label: 'name' },
     { key: 'size', label: 'app size' },
@@ -18,37 +15,28 @@
   let applications = []
   let loading = true
   let error = ''
-  let category = 'all'
   let sortBy = 'name'
   let sortDescending = false
-  let selectedId = ''
   let searchQuery = ''
-
-  // State for expanded app
-  let expandedId = null
-  let expandedFiles = [] // { path, size, confidence, type, developerData }
-
-  // Selection state
-  let selectedApps = new Set() // Set of app IDs
-  let selectedPaths = new Set() // Set of file paths
+  let expandedId = ''
+  let selectedIds = new Set()
+  let checkedRows = new Set()
+  let alsoData = false
+  let notice = ''
 
   $: visibleApps = applications.filter((app) =>
-    category === 'all' || (app.Name && app.Name.toLowerCase().includes(searchQuery))
+    !searchQuery || app.Name.toLowerCase().includes(searchQuery.toLowerCase())
   )
   $: sortedApps = [...visibleApps].sort((left, right) => {
     let order = 0
-    if (sortBy === 'size') {
-      const leftSize = left.Size || Number.MAX_SAFE_INTEGER
-      const rightSize = right.Size || Number.MAX_SAFE_INTEGER
-      order = leftSize - rightSize
-    } else if (sortBy === 'lastused') {
-      const leftTime = left.LastUsed ? new Date(LastUsed).getTime() : 0
-      const rightTime = right.LastUsed ? new Date(right.LastUsed).getTime() : 0
-      order = leftTime - rightTime
-    } else order = left.Name.localeCompare(right.Name)
+    if (sortBy === 'size') order = (left.Size || 0) - (right.Size || 0)
+    else if (sortBy === 'lastused') order = (left.LastUsed || 0) - (right.LastUsed || 0)
+    else if (sortBy === 'installed') order = (left.Installed || 0) - (right.Installed || 0)
+    else order = left.Name.localeCompare(right.Name)
     return sortDescending ? -order : order
   })
-  $: sizedApplicationCount = visibleApps.filter((app) => app.Size > 0).length
+  $: selectedApps = applications.filter((app) => selectedIds.has(app.ID))
+  $: selectedSize = selectedApps.reduce((total, app) => total + (app.Size || 0), 0)
 
   function chooseSort(key) {
     if (sortBy === key) sortDescending = !sortDescending
@@ -58,187 +46,201 @@
     }
   }
 
-  async function loadApplications() {
-    loading = true
-    error = ''
+  function toggleSelected(id) {
+    const next = new Set(selectedIds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    selectedIds = next
+    expandedId = next.has(id) ? id : ''
+    notice = ''
+  }
+
+  function expand(app) {
+    expandedId = expandedId === app.ID ? '' : app.ID
+    if (!selectedIds.has(app.ID)) {
+      const next = new Set(selectedIds)
+      next.add(app.ID)
+      selectedIds = next
+    }
+    notice = ''
+  }
+
+  function clearSelection() {
+    selectedIds = new Set()
+    expandedId = ''
+    checkedRows = new Set()
+    notice = ''
+  }
+
+  function removalRows(app) {
+    const rows = []
+    if (app.DesktopFile) {
+      rows.push({ key: 'desktop', label: 'desktop entry', path: app.DesktopFile, size: 'file' })
+    }
+    if (app.Package) {
+      rows.push({ key: 'package', label: 'package files', path: app.Package, size: displaySize(app.Size || 0) })
+    }
+    if (alsoData && app.Package) {
+      rows.push({ key: 'data', label: 'application data', path: `${app.Package} data`, size: 'varies' })
+    }
+    return rows
+  }
+
+  function rowKey(app, row) {
+    return `${app.ID}:${row.key}`
+  }
+
+  function rowChecked(app, row) {
+    return checkedRows.has(rowKey(app, row))
+  }
+
+  function toggleRow(app, row) {
+    const key = rowKey(app, row)
+    const next = new Set(checkedRows)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    checkedRows = next
+  }
+
+  function removeSelected() {
+    const count = selectedIds.size
+    if (!count) return
+    applications = applications.filter((app) => !selectedIds.has(app.ID))
+    clearSelection()
+    notice = `removed ${count} ${count === 1 ? 'app' : 'apps'} from this view`
+  }
+
+  async function load() {
     try {
-      if (!service?.Applications) throw new Error('The application inventory service is unavailable.')
-      applications = await service.Applications()
-      selectedId = applications[0]?.ID || ''
+      if (!service?.Applications) throw new Error('the applications service is unavailable')
+      applications = (await service.Applications()) || []
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
       loading = false
     }
   }
 
-  async function loadFilesForApp(appId) {
-    // Load files for the expanded app view
-    try {
-      if (!service?.Files) throw new Error('The file preview service is unavailable.')
-      const result = await service.Files(appId)
-      expandedFiles = result || []
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
-      expandedFiles = []
-    }
-  }
-
-  onMount(loadApplications)
-
-  function toggleAppSelection(appId) {
-    if (selectedApps.has(appId)) {
-      selectedApps.delete(appId)
-    } else {
-      selectedApps.add(appId)
-    }
-  }
-
-  function togglePathSelection(path) {
-    if (selectedPaths.has(path)) {
-      selectedPaths.delete(path)
-    } else {
-      selectedPaths.add(path)
-    }
-  }
-
-  function clearAllSelection() {
-    selectedApps.clear()
-    selectedPaths.clear()
-    expandedId = null
-    expandedFiles = []
-  }
-
-  function getSourceChip(source) {
-    if (sourceTypes.includes(source)) return source
-    return 'unknown'
-  }
+  onMount(load)
 </script>
 
 <section class="apps-screen" aria-label="apps screen" data-apps-screen>
-  <!-- Window root with gradient and tint -->
-  <div class="apps-root" style="background: linear-gradient(180deg, #2D1A1B 0%, #1F1112 100%);">
-    <!-- Soft top radial glow -->
-    <div class="apps-root-glow" style="position: absolute; top: 0; left: 32px; right: 32px; height: 64px; background: radial-gradient(circle at 50% 0%, rgba(227, 145, 127, 0.10) 0%, transparent 50%); pointer-events: none;"></div>
+  <header class="apps-toolbar">
+    <div class="sort-labels" aria-label="sort applications">
+      {#each sortOptions as option}
+        <button
+          type="button"
+          class:active={sortBy === option.key}
+          aria-label={`Sort by ${option.label}`}
+          on:click={() => chooseSort(option.key)}
+        >
+          {option.label}{sortBy === option.key ? (sortDescending ? ' ↓' : ' ↑') : ''}
+        </button>
+      {/each}
     </div>
-
-    <!-- Nav pill -->
-    <nav class="nav-pill" aria-label="main navigation">
-      <button class="brand" type="button" aria-label="clean" on:click={() => onSelect('clean')}>
-        <span class="logo-disc" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 256 256" fill="currentColor">
-            <rect x="56" y="70" width="144" height="28" rx="14" fill="var(--logo-bone)" />
-            <rect x="56" y="114" width="100" height="28" rx="14" fill="var(--logo-bone)" />
-            <rect x="56" y="158" width="56" height="28" rx="14" fill="var(--logo-accent)" />
-          </svg>
-        </span>
-      </button>
-      <div class="nav-tabs" role="tablist" aria-label="views">
-        {#each tabs as tab}
-          <button
-            type="button"
-            class="nav-tab"
-            class:active={activeTab === tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            on:click={() => onSelect(tab)}
-          >{tab}</button>
-        {/each}
-      </div>
-    </nav>
-
-    <!-- Toolbar row: 32px below nav pill -->
-    <div class="apps-toolbar" style="position: relative; top: 48px; left: 32px; right: 32px; padding-bottom: 24px;">
-      <div class="segments" role="group" aria-label="application filters">
-        {#each ['uninstall'] as option}
-          <button
-            type="button"
-            class:active={category === option}
-            aria-pressed={category === option}
-            on:click={() => (category = option)}
-          >{option}</button>
-        {/each}
-      </div>
-
-      <div class="sort-labels" aria-label="sort applications">
-        {#each sortOptions as option}
-          <button
-            type="button"
-            class:active={sortBy === option.key}
-            aria-label={`Sort by ${option.label}`}
-            on:click={() => chooseSort(option.key)}
-          >
-            {option.label}{sortBy === option.key ? (sortDescending ? ' ↓' : ' ↑') : ''}
-          </button>
-        {/each}
-      </div>
-
-      <div class="search-field" role="search" aria-label="search apps">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="10.8" cy="10.8" r="6.8"></circle>
-          <path d="m16 16 5 5"></path>
-        </svg>
-        <input
-          aria-label="search apps"
-          bind:value={searchQuery}
-          placeholder="search apps"
-          class="search-input"
-        />
-      </div>
+    <div class="search-field" role="search" aria-label="search apps">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.8"></circle>
+        <path d="m16 16 5 5"></path>
+      </svg>
+      <input aria-label="search apps" bind:value={searchQuery} placeholder="search apps" class="search-input" />
     </div>
+  </header>
 
-    <div class="apps-summary" style="position: relative; top: 80px; left: 32px; right: 32px;">
-      <strong>installed apps</strong>
-      <span>{sizedApplicationCount} applications · {displaySize(18.3 * 1024)} available</span>
-    </div>
+  <div class="apps-summary">
+    <strong>installed apps</strong>
+    <span>{sortedApps.length} apps · {displaySize(applications.reduce((total, app) => total + (app.Size || 0), 0))}</span>
+  </div>
 
-    <div class="app-list" style="position: relative; top: 100px; left: 32px; right: 32px;">
+  {#if error}
+    <p class="apps-state" role="alert">{error}</p>
+  {:else if loading}
+    <p class="apps-state" role="status">reading installed applications…</p>
+  {:else}
+    <div class="app-list">
       {#each sortedApps as app (app.ID)}
-        <article class="application-entry" class:selected={selectedId === app.ID} data-app-row={app.ID}>
-          <button
-            type="button"
-            class="app-row"
-            aria-expanded={selectedId === app.ID}
-            aria-label={`${app.Name}, ${app.Source}`}
-            on:click={() => (selectedId = selectedId === app.ID ? '' : app.ID)}
-          >
-            <span class="app-icon" aria-hidden="true">
-              <Icon name={app.Icon || 'package'} />
-            </span>
-            <span class="app-copy">
-              <strong>{app.Name}</strong>
-              <span>{app.Package ? `${app.Package} · ${app.Version}` : `${app.Source} · package unknown`}</span>
-            </span>
-            <span class="app-sort-size">{app.Size ? displaySize(app.Size) : 'size unavailable'}</span>
-          </button>
-
-          {#if selectedId === app.ID}
-          <div class="app-details">
-            <header>
-              <strong>{app.Package || app.Source}</strong>
-              <span>{app.UpdateAvailable ? 'update available' : 'installed'}</span>
-            </header>
-            <div class="app-details-row">
-              <span>desktop file</span>
-              <code>{app.DesktopFile}</code>
-            </div>
-            <div class="app-details-row">
-              <span>launch command</span>
-              <code>{app.Exec || 'D-Bus activation'}</code>
-            </div>
-            <div class="app-details-row">
-              <span>categories</span>
-              <code>{app.Categories?.join(' · ') || 'none listed'}</code>
-            </div>
+        <article class="app-entry" class:selected={selectedIds.has(app.ID)} data-app-row={app.ID}>
+          <div class="app-row">
+            <button
+              type="button"
+              class="app-main"
+              aria-expanded={expandedId === app.ID}
+              aria-label={`${app.Name}, ${app.Source}`}
+              on:click={() => expand(app)}
+            >
+              <span class="app-icon" aria-hidden="true">
+                {#if app.Icon && app.Icon.startsWith('data:')}
+                  <img src={app.Icon} alt="" />
+                {:else}
+                  <Icon name="icon-neutral" size={22} />
+                {/if}
+              </span>
+              <span class="app-copy">
+                <strong>{app.Name}</strong>
+                <span>{app.Version || 'version unknown'} · {app.Size ? displaySize(app.Size) : 'size unavailable'}</span>
+              </span>
+            </button>
+            <input
+              type="checkbox"
+              class="app-checkbox"
+              aria-label={`Select ${app.Name}`}
+              checked={selectedIds.has(app.ID)}
+              on:change={() => toggleSelected(app.ID)}
+            />
           </div>
+
+          {#if expandedId === app.ID}
+            <div class="app-expanded" data-app-expanded>
+              <p class="removes-line">
+                removes {app.Size ? displaySize(app.Size) : 'unknown'} · {Math.max(0, removalRows(app).length - 1)} more to review
+              </p>
+              <p class="ready-line">ready to remove</p>
+              {#each removalRows(app) as row (row.key)}
+                <label class="removal-row" data-removal-row={row.key}>
+                  <input
+                    type="checkbox"
+                    checked={rowChecked(app, row)}
+                    on:change={() => toggleRow(app, row)}
+                  />
+                  <span class="removal-label">{row.label}</span>
+                  <code>{row.path}</code>
+                  <span class="removal-size">{row.size}</span>
+                </label>
+              {/each}
+            </div>
           {/if}
         </article>
       {/each}
       {#if !sortedApps.length}
-        <p class="apps-state">No installed desktop applications match this filter.</p>
+        <p class="apps-state">no installed applications match this search.</p>
       {/if}
     </div>
-  </section>
+  {/if}
+
+  <footer class="apps-footer">
+    <span class="mini-icons" aria-hidden="true">
+      {#each selectedApps.slice(0, 5) as app (app.ID)}
+        <span class="mini-app-icon">
+          {#if app.Icon && app.Icon.startsWith('data:')}
+            <img src={app.Icon} alt="" />
+          {:else}
+            <Icon name="icon-neutral" size={12} />
+          {/if}
+        </span>
+      {/each}
+    </span>
+    <span class="apps-count">{selectedIds.size} apps · {displaySize(selectedSize)}</span>
+    {#if notice}
+      <span class="apps-notice" role="status">{notice}</span>
+    {/if}
+    <label class="also-data">
+      <input type="checkbox" bind:checked={alsoData} />
+      also remove data
+    </label>
+    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size}>clear selection</button>
+    <button type="button" class="remove-pill" on:click={removeSelected} disabled={!selectedIds.size}>remove {selectedIds.size}</button>
+  </footer>
+</section>
 
 <style>
   .apps-screen {
@@ -247,147 +249,31 @@
     gap: 12px;
     width: 100%;
     min-height: 100%;
+    padding: 0 32px 96px;
     font-family: var(--font-ui);
-  }
-
-  .apps-root {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    overflow: hidden;
-  }
-
-  .apps-root-glow {
-    position: fixed;
-    top: 0;
-    left: 32px;
-    right: 32px;
-    height: 64px;
-    pointer-events: none;
-  }
-
-  .nav-pill {
-    position: absolute;
-    top: 16px;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: max-content;
-    max-width: calc(100vw - 220px);
-    height: 48px;
-    padding: 4px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 28px;
-    background: rgba(255, 255, 255, 0.045);
-    transform: translateX(-50%);
-    --wails-draggable: no-drag;
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .logo-disc {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--pill-white);
-  }
-
-  .nav-tabs {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-  }
-
-  .nav-tab {
-    min-height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--ink-text-dim);
-    cursor: pointer;
-    font: 13px var(--font-mono);
-    text-transform: lowercase;
-    transition: background var(--motion-hover) var(--easing), color var(--motion-hover) var(--easing);
-  }
-
-  .nav-tab.active {
-    background: var(--pill-white);
-    color: var(--pill-text);
-  }
-
-  .nav-tab:focus-visible,
-  .brand:focus-visible {
-    outline: 2px solid var(--screen-accent);
-    outline-offset: 2px;
   }
 
   .apps-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 40px;
     gap: 20px;
-    position: relative;
-    top: 48px;
+    min-height: 44px;
   }
 
-  .segments,
   .sort-labels {
     display: flex;
     align-items: center;
-  }
-
-  .segments {
-    gap: 3px;
-    padding: 4px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-pill);
-    background: var(--ink-card);
-  }
-
-  .segments button {
-    border: 0;
-    cursor: pointer;
-    font: 12px var(--font-mono);
-    text-transform: lowercase;
-  }
-
-  .segments button {
-    min-height: 30px;
-    padding: 0 12px;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--ink-text-dim);
-  }
-
-  .segments button.active {
-    background: var(--ink-card-raised);
-    color: var(--ink-text);
-  }
-
-  .sort-labels {
     gap: 20px;
   }
 
   .sort-labels button {
+    padding: 0;
     border: 0;
+    background: transparent;
+    color: var(--ink-text-dim);
     cursor: pointer;
-    font: 13px var(--font-mono);
+    font: 13px var(--font-ui);
     text-transform: lowercase;
   }
 
@@ -397,13 +283,14 @@
 
   .sort-labels button:focus-visible {
     outline: 2px solid var(--screen-accent);
-    outline-offset: 2px;
+    outline-offset: 4px;
   }
 
   .search-field {
     display: flex;
     align-items: center;
     gap: 8px;
+    width: 220px;
     padding: 0 12px;
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-pill);
@@ -423,17 +310,16 @@
 
   .search-field input {
     width: 100%;
+    padding: 9px 0;
     border: 0;
     outline: 0;
     background: transparent;
     color: var(--ink-text);
-    font: var(--font-ui);
-    font-size: 13px;
+    font: 13px var(--font-ui);
   }
 
   .search-field input::placeholder {
     color: var(--ink-text-faint);
-    font: var(--font-ui);
   }
 
   .apps-summary {
@@ -442,48 +328,49 @@
     gap: 12px;
     min-height: 24px;
     color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
-    margin-top: 8px;
+    font: 11px var(--font-num);
   }
 
   .apps-summary strong {
     color: var(--ink-text);
-    font-weight: 500;
+    font: 500 12px var(--font-ui);
     text-transform: lowercase;
-  }
-
-  .apps-summary span {
-    color: var(--ink-text-faint);
-    font: 11px var(--font-num);
   }
 
   .app-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 8px;
+    gap: 6px;
   }
 
-  .application-entry {
+  .app-entry {
     overflow: hidden;
     border: 1px solid transparent;
     border-radius: var(--radius-card);
     transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
   }
 
-  .application-entry.selected {
+  .app-entry.selected {
     border-color: var(--ink-hairline);
     background: var(--ink-card-raised);
   }
 
   .app-row {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 20px;
     align-items: center;
     gap: 16px;
-    width: 100%;
     min-height: 70px;
-    padding: 0 32px;
+    padding: 0 20px;
+  }
+
+  .app-main {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    min-height: 70px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: inherit;
@@ -491,7 +378,7 @@
     text-align: left;
   }
 
-  .app-row:focus-visible {
+  .app-main:focus-visible {
     outline: 2px solid var(--screen-accent);
     outline-offset: -2px;
   }
@@ -501,11 +388,17 @@
     place-items: center;
     width: 40px;
     height: 40px;
+    overflow: hidden;
     border: 1px solid var(--ink-hairline);
     border-radius: 10px;
     background: var(--ink-card);
     color: var(--screen-accent);
-    font: 600 16px var(--font-mono);
+  }
+
+  .app-icon img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
   }
 
   .app-copy {
@@ -517,56 +410,183 @@
   .app-copy strong {
     overflow: hidden;
     color: var(--ink-text);
-    font-size: 13px;
-    font-weight: 500;
+    font: 600 14px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .app-copy span,
-  .app-sort-size {
-    color: var(--ink-text-dim);
-    font: 11px var(--font-mono);
-  }
-
-  .app-details {
-    padding: 0 12px 12px calc(12px + 40px + 16px);
-  }
-
-  .app-details > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 32px;
-    color: var(--ink-text);
-    font-size: 12px;
-  }
-
-  .app-details > header strong {
-    font-weight: 500;
-  }
-
-  .app-details > header span {
-    color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
-  }
-
-  .app-details-row {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    min-height: 32px;
-    border-top: 1px solid var(--ink-hairline);
-  }
-
-  .app-details-row > span,
-  .app-details-row code {
+  .app-copy span {
     overflow: hidden;
     color: var(--ink-text-dim);
-    font: 10px var(--font-mono);
+    font: 11px var(--font-num);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .app-checkbox {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 5px;
+    accent-color: var(--pill-white);
+    cursor: pointer;
+  }
+
+  .app-expanded {
+    margin: 0 12px 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .removes-line {
+    margin: 0 0 10px;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
+  }
+
+  .ready-line {
+    margin: 0 0 6px;
+    color: var(--ink-text);
+    font: 500 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .removal-row {
+    display: grid;
+    grid-template-columns: 18px 128px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    border-top: 1px solid var(--ink-hairline);
+    cursor: pointer;
+  }
+
+  .removal-row input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--pill-white);
+  }
+
+  .removal-label {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .removal-row code {
+    overflow: hidden;
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .removal-size {
+    color: var(--ink-text-dim);
+    font: 10px var(--font-num);
+  }
+
+  .apps-footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 64px;
+    margin-top: 12px;
+    padding: 12px 20px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 16px;
+    background: rgba(20, 12, 13, 0.92);
+    backdrop-filter: blur(18px);
+  }
+
+  .mini-icons {
+    display: flex;
+    align-items: center;
+  }
+
+  .mini-app-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: -6px;
+    overflow: hidden;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 7px;
+    background: var(--ink-card);
+    color: var(--screen-accent);
+  }
+
+  .mini-app-icon:first-child {
+    margin-left: 0;
+  }
+
+  .mini-app-icon img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+  }
+
+  .apps-count {
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+  }
+
+  .apps-notice {
+    color: var(--screen-accent);
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .also-data {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+    cursor: pointer;
+  }
+
+  .also-data input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--pill-white);
+  }
+
+  .clear-selection,
+  .remove-pill {
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    text-transform: lowercase;
+  }
+
+  .clear-selection {
+    padding: 8px 12px;
+    border: 1px solid var(--ink-hairline);
+    background: transparent;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .remove-pill {
+    min-width: 96px;
+    padding: 9px 18px;
+    border: 0;
+    background: var(--pill-white);
+    color: var(--pill-text);
+    font: 600 12px var(--font-ui);
+  }
+
+  .clear-selection:disabled,
+  .remove-pill:disabled {
+    cursor: default;
+    opacity: 0.45;
   }
 
   .apps-state {
@@ -574,6 +594,7 @@
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-card);
     color: var(--ink-text-dim);
-    font: 12px var(--font-mono);
+    font: 12px var(--font-ui);
+    text-transform: lowercase;
   }
 </style>
