@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"arch-clear/internal/guard"
 	"arch-clear/internal/health"
 	"arch-clear/internal/oplog"
 	"arch-clear/internal/settings"
@@ -159,6 +160,15 @@ func (s *Service) OpenPath(path string) error {
 		return fmt.Errorf("open path: %w", err)
 	}
 	return nil
+}
+
+// SandboxPath reports the active ARCH_CLEAR_HOME sandbox, or an empty string.
+func (s *Service) SandboxPath() string {
+	root, err := guard.SandboxHome(os.Getenv("ARCH_CLEAR_HOME"))
+	if err != nil {
+		return ""
+	}
+	return root
 }
 
 // License is the project license shown in about.

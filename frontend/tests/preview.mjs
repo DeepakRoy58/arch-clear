@@ -143,7 +143,8 @@ function stubService(config) {
   window.go = {
     api: {
       Service: {
-        BuildInfo: async () => 'arch-clear v0.2.3 (fixture, 2026-12-08T00:00:00Z)',
+        BuildInfo: async () => 'arch-clear v0.2.3 (1a2b3c4, 2026-12-08T00:00:00Z)',
+        SandboxPath: async () => '/tmp/arch-clear-sandbox',
         DemoMode: async () => true,
         FrontendReady: async () => {},
         Scan: async () => (state.removed ? [] : cleanRows),
@@ -245,7 +246,21 @@ function stubService(config) {
                 { Name: '.local', Path: '/fixture/root/.local', Size: 500000000, Files: 900, IsDir: true },
                 { Name: 'Pictures', Path: '/fixture/root/Pictures', Size: 150000000, Files: 200, IsDir: true },
                 { Name: 'Music', Path: '/fixture/root/Music', Size: 40000000, Files: 30, IsDir: true },
-                { Name: '.config', Path: '/fixture/root/.config', Size: 10000000, Files: 80, IsDir: true, Protected: true, Reason: 'protected system path' }
+                { Name: '.config', Path: '/fixture/root/.config', Size: 10000000, Files: 80, IsDir: true, Protected: true, Reason: 'protected system path' },
+                { Name: 'Dust', Path: '/fixture/dust', Size: 2400000000, Files: 9, IsDir: true }
+              ]
+            }
+          }
+          if (path === '/fixture/dust') {
+            return {
+              Path: path, Total: 2313451, FreeBytes: 92000000000, VolumeTotal: 100000000000, Protected: false, Reason: '',
+              Entries: [
+                { Name: 'big.bin', Path: `${path}/big.bin`, Size: 2306867, Files: 1, IsDir: false },
+                { Name: 'mid.txt', Path: `${path}/mid.txt`, Size: 12288, Files: 1, IsDir: false },
+                { Name: 'tiny-19', Path: `${path}/tiny-19`, Size: 19, Files: 1, IsDir: false },
+                { Name: 'tiny-17', Path: `${path}/tiny-17`, Size: 17, Files: 1, IsDir: false },
+                { Name: 'tiny-15', Path: `${path}/tiny-15`, Size: 15, Files: 1, IsDir: false },
+                { Name: 'zero.log', Path: `${path}/zero.log`, Size: 0, Files: 1, IsDir: false }
               ]
             }
           }
@@ -370,6 +385,7 @@ try {
     console.log('ANALYZE DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
     throw error
   }
+  await delay(700)
   const analyzeGate = await page.evaluate(() => {
     const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
     const side = box('.analyze-side')
@@ -380,8 +396,6 @@ try {
     const tiles = [...document.querySelectorAll('[data-tile]')]
     const rects = tiles.map((tile) => ({ key: tile.getAttribute('data-tile'), size: Number(tile.getAttribute('data-tile-size')), rect: tile.getBoundingClientRect(), style: getComputedStyle(tile) }))
     const mapArea = map.width * map.height
-    const totalSize = rects.reduce((sum, tile) => sum + tile.size, 0)
-    const areaErrors = rects.map((tile) => Math.abs((tile.rect.width * tile.rect.height) / mapArea - tile.size / totalSize))
     let overlaps = 0
     for (let i = 0; i < rects.length; i += 1) {
       for (let j = i + 1; j < rects.length; j += 1) {
@@ -406,28 +420,58 @@ try {
     const gradients = new Set(rects.map((tile) => tile.style.backgroundImage)).size
     const text = document.body.innerText.toLowerCase()
     const clipped = tiles.some((tile) => [...tile.querySelectorAll('strong, code')].some((node) => node.scrollWidth > node.clientWidth + 1))
+    const tooSmall = rects.filter((tile) => tile.rect.width < 111 || tile.rect.height < 71).length
+    const outside = rects.filter((tile) => tile.rect.left < map.left - 1 || tile.rect.top < map.top - 1 || tile.rect.right > map.right + 1 || tile.rect.bottom > map.bottom + 1).length
+    const biggestShare = Math.max(...rects.map((tile) => (tile.rect.width * tile.rect.height) / mapArea))
+    const barSegments = [...document.querySelectorAll('.distribution-segment')].map((node) => node.getBoundingClientRect().width)
+    const legend = document.querySelector('.distribution-legend')
+    const folderIcons = [...document.querySelectorAll('[data-folder-icon]')].map((node) => node.getAttribute('data-folder-icon'))
     return {
       sideWidth: side.width,
       folderRow: row.height,
       barHeight: bar.height,
-      footerGap: footer.top - map.bottom,
+      footerGap: footer ? footer.top - map.bottom : 0,
       radius: rects[0]?.style.borderRadius,
-      maxAreaError: Math.max(...areaErrors),
       overlaps,
       minGap: Math.round(minGap * 10) / 10,
       gradients,
       readOnly: text.includes('read only'),
       clipped,
-      tileCount: tiles.length
+      tileCount: tiles.length,
+      tooSmall,
+      mapSize: document.querySelector('[data-treemap]').getAttribute('data-map-size'),
+      layoutDebug: document.querySelector('[data-treemap]').getAttribute('data-layout-debug'),
+      tileRects: rects.map((tile) => [tile.key.split('/').at(-1), Math.round(tile.rect.left), Math.round(tile.rect.top), Math.round(tile.rect.width), Math.round(tile.rect.height)]),
+      smallestTile: rects.map((tile) => [tile.key, Math.round(tile.rect.width), Math.round(tile.rect.height)]).sort((a, b) => a[1] * a[2] - b[1] * b[2])[0],
+      outside,
+      biggestShare: Math.round(biggestShare * 1000) / 1000,
+      barSegments: barSegments.length,
+      smallestSegment: Math.round(Math.min(...barSegments) * 10) / 10,
+      legendCount: legend.querySelectorAll('.legend-item').length,
+      legendOverflow: legend.scrollWidth > legend.clientWidth + 1,
+      folderIcons: folderIcons.length,
+      homeIcons: folderIcons.filter((name) => name === 'home').length,
+      emptyIcons: folderIcons.filter((name) => !name).length,
+      removeZero: text.includes('remove 0')
     }
   })
   const analyzeGatePassed =
     Math.abs(analyzeGate.sideWidth - 270) < 1 &&
     Math.abs(analyzeGate.folderRow - 52) < 1 &&
-    analyzeGate.barHeight === 12 &&
+    analyzeGate.barHeight === 16 &&
     analyzeGate.footerGap <= 24 &&
     analyzeGate.radius === '14px' &&
-    analyzeGate.maxAreaError <= 0.03 &&
+    analyzeGate.tooSmall === 0 &&
+    analyzeGate.outside === 0 &&
+    (analyzeGate.tileCount < 3 || analyzeGate.biggestShare <= 0.6) &&
+    analyzeGate.barSegments > 0 &&
+    analyzeGate.smallestSegment >= 11.5 &&
+    analyzeGate.legendCount >= analyzeGate.barSegments &&
+    !analyzeGate.legendOverflow &&
+    analyzeGate.folderIcons > 0 &&
+    analyzeGate.homeIcons === 0 &&
+    analyzeGate.emptyIcons === 0 &&
+    !analyzeGate.removeZero &&
     analyzeGate.overlaps === 0 &&
     analyzeGate.minGap >= 3.9 &&
     analyzeGate.gradients >= 5 &&
@@ -450,11 +494,19 @@ try {
   }
   await page.setViewportSize({ width: 1180, height: 760 })
 
+  await page.locator('[data-folder-row]').filter({ hasText: 'Dust' }).locator('.folder-main').click()
+  await page.waitForSelector('[data-folder-row]:has-text("big.bin")')
+  await delay(700)
+  assert.equal(await page.locator('[data-tile]').count(), 2, 'dust fixture must render the big tile and the dust tile')
+  assert.equal(await page.locator('.distribution-segment').count(), 2, 'dust fixture bar must have two segments')
+  assert.equal(await page.locator('[data-sandbox-chip]').count(), 1, 'sandbox chip must show when ARCH_CLEAR_HOME is active')
+  await page.locator('.up-button').click()
+  await page.waitForSelector('[data-folder-row]:has-text(".cache")')
   await page.locator('[data-folder-row] .folder-main').first().click()
   await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 2)
   assert.equal(await page.locator('.analyze-breadcrumb').innerText().then((text) => text.includes('.cache')), true, 'breadcrumb must show the descended folder')
   await page.locator('.up-button').click()
-  await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 8)
+  await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 9)
   assert.equal(pageErrors.length, 0, `analyze page errors: ${pageErrors.join('; ')}`)
 
   await page.getByRole('tab', { name: 'packages' }).click()

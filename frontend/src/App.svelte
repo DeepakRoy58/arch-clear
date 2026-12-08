@@ -26,6 +26,7 @@
   let selectedPaths = []
   let stopProgressListener = null
   let buildLabel = ''
+  let sandboxPath = ''
   $: buildSha = buildLabel.match(/\(([0-9a-f]+)/)?.[1] || 'dev'
 
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
@@ -64,6 +65,7 @@
       if (!service) service = window.runtime ? window.go?.api?.Service : null
       if (!service) throw new Error('The Wails backend API is unavailable.')
       buildLabel = (await service.BuildInfo?.()) || ''
+      sandboxPath = (await service.SandboxPath?.()) || ''
       if (typeof window.runtime?.EventsOn === 'function') {
         const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
         if (typeof unsubscribe === 'function') stopProgressListener = unsubscribe
@@ -154,6 +156,9 @@
 {:else}
   <div class="app-window" data-screen={activeTab}>
     <header class="top-chrome">
+      {#if sandboxPath}
+        <span class="sandbox-chip" data-sandbox-chip title={sandboxPath}>sandbox</span>
+      {/if}
       <NavPill {activeTab} tabs={primaryTabs} onSelect={(tab) => {
         if (primaryTabs.includes(tab)) activeTab = tab
       }} />
@@ -451,6 +456,20 @@
   .app-window[data-screen='history'],
   .app-window[data-screen='settings'] {
     --screen-accent: var(--tint-history-settings-accent);
+  }
+
+  .sandbox-chip {
+    position: absolute;
+    top: 22px;
+    left: 20px;
+    z-index: 2;
+    padding: 4px 10px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 999px;
+    background: rgba(221, 165, 92, 0.14);
+    color: var(--tint-analyze-accent);
+    font: 10px var(--font-num);
+    text-transform: lowercase;
   }
 
   .build-stamp {
