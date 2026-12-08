@@ -11,9 +11,7 @@
   export let onRescan = async () => {}
 
   let settings = null
-  let journalSize = 0
-  let journalLabel = ''
-  let banner = null
+  let lockReason = ''
   let rootLocked = false
   let rescanning = false
 
@@ -33,37 +31,20 @@
   async function loadMeta() {
     try {
       settings = await service.Settings()
-      const report = await service.HealthReport()
-      updateBanner(report)
-      journalSize = await service.JournalSize()
-      journalLabel = journalSize > 0 ? displaySize(journalSize) : 'unavailable'
+      updateLocks(await service.HealthReport())
     } catch (cause) {
-      journalLabel = 'unavailable'
+      updateLocks(null)
     }
   }
 
-  function updateBanner(report) {
-    if (!report) {
-      banner = null
-      rootLocked = false
-      return
+  function updateLocks(report) {
+    lockReason = ''
+    if (report) {
+      if (report.PolkitAgent !== 'running') lockReason = 'no polkit agent is running'
+      else if (report.Pkexec !== 'found') lockReason = 'pkexec is missing'
+      else if (report.PacmanLock !== 'free') lockReason = 'pacman is busy'
     }
-    const failures = []
-    if (report.PolkitAgent !== 'running') failures.push(['no polkit agent is running, root items are locked', 'start a polkit authentication agent such as polkit-gnome'])
-    if (report.Pkexec !== 'found') failures.push(['pkexec is missing, root items are locked', 'install polkit, it provides pkexec'])
-    if (report.PacmanLock !== 'free') failures.push(['pacman is busy, package removals are locked', 'wait for the running pacman transaction to finish'])
-    if (report.GraphicsLibs !== 'found') failures.push(['graphics libraries are missing, the window may not render', 'install webkit2gtk-4.1 and gtk3'])
-    banner = failures[0] ? { line: failures[0][0], hint: failures[0][1] } : null
-    rootLocked = Boolean(banner)
-  }
-
-  async function checkAgain() {
-    if (!service) return
-    try {
-      updateBanner(await service.HealthReport())
-    } catch (cause) {
-      updateBanner({ PolkitAgent: 'missing', Pkexec: 'missing', PacmanLock: 'locked', GraphicsLibs: 'missing' })
-    }
+    rootLocked = Boolean(lockReason)
   }
 
   async function changeSetting(key, value) {
@@ -145,23 +126,7 @@
 </script>
 
 <section class="clean-content" aria-label="clean screen" data-clean-screen>
-  {#if banner}
-    <div class="clean-banner" role="alert" data-clean-banner>
-      <Icon name="alarm-clock" size={16} />
-      <div class="banner-copy">
-        <strong>{banner.line}</strong>
-        <span>{banner.hint}</span>
-      </div>
-      <button type="button" class="banner-retry" on:click={checkAgain}>check again</button>
-    </div>
-  {/if}
-
   <div class="clean-meta">
-    <div class="journal-row" data-journal-row>
-      <Icon name="alarm-clock" size={14} />
-      <span>journal</span>
-      <code>{journalLabel || '…'}</code>
-    </div>
     {#if settings && (hasAISessions || hasPackageCache)}
       <div class="clean-controls">
         {#if hasAISessions}
@@ -183,11 +148,21 @@
       <strong data-reclaimable-bytes={Math.round(shownSize)}>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
     </div>
 
-    <div class="tier-bar" role="img" aria-label="safe, review, and risk space">
+    <div class="tier-graph" role="img" aria-label={`safe ${displaySize(tierTotals[0])}, review ${displaySize(tierTotals[1])}, risk ${displaySize(tierTotals[2])}`}>
       {#each groupDefinitions as group, index}
-        <span class={`tier-segment ${group.key}`} style={`width: ${tierWidths[index]}`}></span>
+        <span class={`tier-segment ${group.key}`} style={`width: ${tierWidths[index]}`} title={`${group.title} ${displaySize(tierTotals[index])}`}></span>
       {/each}
     </div>
+    <ul class="tier-legend">
+      {#each groupDefinitions as group, index}
+        <li class={group.key}>
+          <span class="tier-swatch"></span>
+          <span class="tier-title">{group.title}</span>
+          <span class="tier-size">{displaySize(tierTotals[index])}</span>
+          <span class="tier-share">{totalSize ? Math.round((tierTotals[index] / totalSize) * 100) : 0}%</span>
+        </li>
+      {/each}
+    </ul>
   </header>
 
   <div class="groups">
@@ -209,7 +184,7 @@
                     aria-label={`Select ${item.name || item.path}`}
                     checked={selectedPaths.includes(item.path)}
                     disabled={rootItemsLocked(item.path)}
-                    title={rootItemsLocked(item.path) ? banner?.line : undefined}
+                    title={rootItemsLocked(item.path) ? `${lockReason}, root items are locked` : undefined}
                     on:change={() => onToggle(item.path)}
                   />
                   <span class="row-icon" aria-hidden="true"><Icon name={iconFor(item)} size={16} /></span>
@@ -252,69 +227,12 @@
     gap: 14px;
   }
 
-  .clean-banner {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    border: 1px solid rgba(217, 164, 65, 0.35);
-    border-radius: 12px;
-    background: rgba(217, 164, 65, 0.1);
-    color: var(--ink-text);
-  }
-
-  .clean-banner > :global(svg) {
-    flex: 0 0 auto;
-    color: #D9A441;
-  }
-
-  .banner-copy {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .banner-copy strong {
-    font: 500 12px var(--font-ui);
-  }
-
-  .banner-copy span {
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
-  }
-
-  .banner-retry {
-    margin-left: auto;
-    height: 28px;
-    padding: 0 10px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--ink-text);
-    cursor: pointer;
-    font: 11px var(--font-ui);
-    text-transform: lowercase;
-  }
-
   .clean-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     min-height: 28px;
-  }
-
-  .journal-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
-  }
-
-  .journal-row code {
-    color: var(--ink-text);
-    font: 11px var(--font-num);
   }
 
   .clean-controls {
@@ -358,12 +276,54 @@
     letter-spacing: 0;
   }
 
-  .tier-bar {
+  .tier-graph {
     display: flex;
+    gap: 2px;
     overflow: hidden;
-    height: 6px;
+    height: 12px;
     border-radius: var(--radius-pill);
     background: var(--ink-card-raised);
+  }
+
+  .tier-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tier-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-text-dim);
+    font: 11px var(--font-ui);
+  }
+
+  .tier-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+
+  .tier-legend li.safe .tier-swatch { background: var(--tier-safe-accent); }
+  .tier-legend li.review .tier-swatch { background: var(--tier-review); }
+  .tier-legend li.risk .tier-swatch { background: var(--tier-risk); }
+
+  .tier-title {
+    text-transform: lowercase;
+  }
+
+  .tier-size {
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+  }
+
+  .tier-share {
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
   }
 
   .tier-segment {
