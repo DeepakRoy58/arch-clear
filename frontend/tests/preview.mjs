@@ -193,6 +193,8 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        CancelAnalyze: async () => {},
+        FolderMtime: async () => 1700000000,
         Places: async () => ({
           Places: [
             { Path: '/fixture/root', Label: 'home', Kind: 'place' },
