@@ -1,5 +1,6 @@
 <script>
   import { displaySize } from '../displaySize'
+  import Icon from '../icons/Icon.svelte'
 
   export let items = []
   export let selectedPaths = []
@@ -55,6 +56,16 @@
     animationFrame = requestAnimationFrame(step)
   }
 
+  function iconFor(item) {
+    const text = `${item.name || ''} ${item.path || ''} ${item.reason || ''}`.toLowerCase()
+    if (/chrom|brave|firefox|mozilla|wasm|browser/.test(text)) return 'network'
+    if (/pip|python|npm|yarn|cargo|gradle|package/.test(text)) return 'package'
+    if (/go-build|go build|golang/.test(text)) return 'layers'
+    if (/ai session|claude|codex|cursor|session/.test(text)) return 'cpu'
+    if (/pacman/.test(text)) return 'package'
+    return 'layers'
+  }
+
   function toggleExpanded(path) {
     expandedPaths = expandedPaths.includes(path)
       ? expandedPaths.filter((expandedPath) => expandedPath !== path)
@@ -96,6 +107,7 @@
                     checked={selectedPaths.includes(item.path)}
                     on:change={() => onToggle(item.path)}
                   />
+                  <span class="row-icon" aria-hidden="true"><Icon name={iconFor(item)} size={16} /></span>
                   <span class="row-copy">
                     <strong>{item.name || item.path}</strong>
                     <span>{item.reason}</span>
@@ -297,22 +309,49 @@
     flex: 0 0 auto;
   }
 
+  .row-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--screen-accent);
+  }
+
   .path-toggle {
-    width: 28px;
-    height: 28px;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
     flex: 0 0 auto;
     border: 1px solid var(--ink-hairline);
     border-radius: 50%;
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
-    font: 16px var(--font-ui);
+    font: 18px/1 var(--font-ui);
+    pointer-events: auto;
+    transition: transform 120ms var(--easing), background 120ms var(--easing), border-color 120ms var(--easing), color 120ms var(--easing);
   }
 
-  .path-toggle:hover,
-  .path-toggle:focus-visible {
+  .path-toggle:hover {
     border-color: var(--screen-accent);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--ink-text);
+  }
+
+  .path-toggle:active {
+    transform: scale(0.9);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .path-toggle:focus-visible {
+    outline: 2px solid var(--screen-accent);
+    outline-offset: 2px;
   }
 
   .child-paths {

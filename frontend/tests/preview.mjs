@@ -230,7 +230,6 @@ function stubService(config) {
         License: async () => 'mit',
         InstallDesktopEntry: async () => 'installed',
         OpenStateFolder: async () => {},
-        PickFolder: async () => '/work/project',
         ResetSettings: async () => {
           state.settings = {
             ReviewItems: 'trash',
@@ -337,8 +336,20 @@ try {
   assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'row tick must be checked')
   assert.match(await page.locator('.footer-action').innerText(), /^clean up · 1\.0 kib$/)
 
+  const toggle = page.locator('[data-clean-row] .path-toggle').first()
+  await toggle.click()
+  assert.equal(await page.locator('.child-paths').count(), 1, 'plus must expand the path')
+  await toggle.click()
+  assert.equal(await page.locator('.child-paths').count(), 0, 'plus must collapse the path')
+  assert.ok(await page.locator('[data-clean-row] .row-icon svg').count() > 0, 'every clean row needs a category icon')
+
   await page.locator('.footer-action').click()
   await page.waitForSelector('[data-confirm-list]')
+  const dialogBox = await page.locator('.confirm-dialog').boundingBox()
+  const dialogCenter = [dialogBox.x + dialogBox.width / 2, dialogBox.y + dialogBox.height / 2]
+  assert.ok(Math.abs(dialogCenter[0] - 590) <= 3 && Math.abs(dialogCenter[1] - 380) <= 3, `confirm dialog must be centered, got ${dialogCenter}`)
+  const overlay = await page.locator('.confirm-backdrop').evaluate((node) => getComputedStyle(node).backgroundColor)
+  assert.match(overlay, /rgba\(0, 0, 0, 0\.6/, 'confirm dialog needs a dark overlay')
   assert.equal(await page.locator('.confirm-dialog h2').innerText(), 'remove these items?')
   assert.equal(await page.locator('[data-confirm-list] li').count(), 1)
   assert.equal(await page.locator('[data-confirm-list] code').first().innerText(), '/fixture/cache/first')
