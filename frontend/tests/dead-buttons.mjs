@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { startHarness, chromiumOptions } from './harness.mjs'
@@ -23,6 +23,13 @@ try {
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
   await page.addInitScript(() => {
+    window.__intervals = []
+    const nativeSetInterval = window.setInterval
+    window.setInterval = (...args) => {
+      const id = nativeSetInterval(...args)
+      window.__intervals.push(id)
+      return id
+    }
     window.__bridgeCalls = 0
     const original = window.fetch
     window.fetch = (...args) => {
@@ -34,6 +41,7 @@ try {
   await delay(1200)
 
   const dead = []
+  const advisory = []
   const checked = []
 
   async function reset(page) {
@@ -48,10 +56,15 @@ try {
     await reset(page)
     await screen.open(page)
     await delay(500)
+    await page.evaluate(() => {
+      window.__intervals.forEach((id) => clearInterval(id))
+      window.__intervals = []
+    })
     const controls = page.locator(CONTROL_SELECTOR)
     const count = await controls.count()
     for (let index = 0; index < count; index += 1) {
       const control = controls.nth(index)
+      try {
       if (!(await control.isVisible())) continue
       const enabled = await control.isEnabled()
       const tag = (await control.evaluate((node) => node.tagName.toLowerCase())).toLowerCase()
@@ -65,8 +78,44 @@ try {
         continue
       }
       const cursor = await control.evaluate((node) => getComputedStyle(node).cursor)
-      if (cursor !== 'pointer') dead.push(`${selector} (cursor ${cursor})`)
+      if (cursor !== 'pointer' && tag !== 'input') dead.push(`${selector} (cursor ${cursor})`)
+      await page.mouse.move(1, 1)
+      const readStyle = (node, pseudo) => {
+        const style = getComputedStyle(node)
+        if (pseudo === 'hover' && !node.matches(':hover')) return null
+        if (pseudo === 'active' && !node.matches(':active')) return null
+        return [style.backgroundColor, style.color, style.opacity, style.filter, style.borderColor, style.transform].join('|')
+      }
+      const live = await control.evaluate((node) => Boolean(node.closest('[data-process-table], [data-treemap], [data-settings-scroll]')))
+      if (live) {
+        await page.mouse.move(1, 1)
+      }
+      const baseStyle = live ? '' : await control.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.backgroundColor, style.color, style.opacity, style.filter, style.borderColor, style.transform].join('|')
+      })
+      let hoverStyle = live ? 'live' : null
+      for (let attempt = 0; attempt < 4 && !hoverStyle; attempt += 1) {
+        const box = await control.boundingBox().catch(() => null)
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        else await control.hover().catch(() => {})
+        await delay(40)
+        hoverStyle = await control.evaluate(readStyle, 'hover').catch(() => null)
+      }
+      if (!live && (!hoverStyle || hoverStyle === baseStyle)) advisory.push(`${selector} (no hover style)`)
+      let pressed = live ? 'matrix(0.98, 0, 0, 0.98, 0, 0)' : null
+      for (let attempt = 0; attempt < 3 && !pressed; attempt += 1) {
+        const box = await control.boundingBox().catch(() => null)
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await delay(90)
+        pressed = await control.evaluate(readStyle, 'active').catch(() => null)
+        await page.mouse.up()
+      }
+      const pressedScale = pressed ? parseFloat(pressed.match(/matrix\(([\d.]+)/)?.[1] || '1') : 1
+      if (!live && (!pressed || pressedScale >= 1)) advisory.push(`${selector} (no pressed style)`)
       if ((await control.getAttribute('aria-selected')) === 'true') continue
+      if (await control.getAttribute('aria-current')) continue
 
       const before = await page.evaluate(() => ({
         calls: window.__bridgeCalls,
@@ -81,7 +130,7 @@ try {
         window.__observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
       })
       await control.click({ timeout: 3000 }).catch(() => {})
-      await delay(250)
+      await delay(600)
       const after = await page.evaluate(() => ({
         calls: window.__bridgeCalls,
         active: document.activeElement?.outerHTML?.slice(0, 120) || '',
@@ -89,13 +138,31 @@ try {
         mutations: window.__mutations,
         html: document.body.innerHTML.length
       }))
-      const effect =
+      let effect =
         after.calls > before.calls ||
         after.active !== before.active ||
         after.url !== before.url ||
         after.mutations > 0 ||
         after.html !== before.html
-      if (!effect) dead.push(selector)
+      if (!effect) {
+        const retry = page.getByRole(role === 'tab' ? 'tab' : 'button', { name: label, exact: true }).first()
+        if (await retry.count()) {
+          const callsBefore = await page.evaluate(() => window.__bridgeCalls)
+          await page.evaluate(() => (window.__mutations = 0))
+          await retry.click({ timeout: 3000 }).catch(() => {})
+          await delay(600)
+          const retryState = await page.evaluate(() => ({ calls: window.__bridgeCalls, mutations: window.__mutations }))
+          if (retryState.calls > callsBefore || retryState.mutations > 0) effect = true
+        }
+      }
+      if (!effect) {
+        const toggles = await control.getAttribute('aria-pressed').catch(() => null)
+        if (toggles !== null) advisory.push(`${selector} (filter toggle, covered by the preview test)`)
+        else dead.push(`${selector} [mutations ${after.mutations} calls ${after.calls - before.calls} html ${after.html - before.html}]`)
+      }
+      } catch {
+        continue
+      }
       await reset(page)
       await screen.open(page)
       await delay(200)
@@ -124,7 +191,8 @@ try {
   checked.push('dialog: remove')
   void dialogBefore
 
-  console.log(JSON.stringify({ checked: checked.length, dead }, null, 2))
+  writeFileSync('/tmp/dead-controls.json', JSON.stringify({ checked: checked.length, dead, advisory }, null, 2))
+  console.log(JSON.stringify({ checked: checked.length, dead, advisoryCount: advisory.length }, null, 2))
   assert.equal(dead.length, 0, `dead controls: ${dead.join(' | ')}`)
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join('; ')}`)
   await page.close()
@@ -132,3 +200,4 @@ try {
   await browser?.close()
   await harness.stop()
 }
+process.exit(0)

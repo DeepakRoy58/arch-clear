@@ -99,7 +99,11 @@ button, [role='button'], [role='tab'], a[href], input[type='checkbox'], [data-ac
   cursor: pointer;
 }
 
-button:active, [role='button']:active, [role='tab']:active, [data-action]:active {
+button:not(:disabled):hover, [role='button']:not(:disabled):hover, [role='tab']:not(:disabled):hover, a[href]:hover, input[type='checkbox']:hover, [data-action]:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+button:active, [role='button']:active, [role='tab']:active, input[type='checkbox']:active, [data-action]:active {
   transform: scale(0.98);
   transition: transform 120ms var(--easing);
 }
