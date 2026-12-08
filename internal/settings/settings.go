@@ -7,19 +7,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
 // Settings is the complete persisted preference set.
 type Settings struct {
-	ReviewItems      string   `json:"reviewItems"`
-	AISessionDays    int      `json:"aiSessionDays"`
-	PackageCacheKeep int      `json:"packageCacheKeep"`
-	ProjectRoots     []string `json:"projectRoots"`
-	Notifications    bool     `json:"notifications"`
-	LastPlace        string   `json:"lastPlace"`
-	LastPath         string   `json:"lastPath"`
+	ReviewItems      string `json:"reviewItems"`
+	AISessionDays    int    `json:"aiSessionDays"`
+	PackageCacheKeep int    `json:"packageCacheKeep"`
+	ReduceMotion     string `json:"reduceMotion"`
+	LastPlace        string `json:"lastPlace"`
+	LastPath         string `json:"lastPath"`
 }
 
 // Defaults returns the built-in preference set.
@@ -28,8 +26,7 @@ func Defaults() Settings {
 		ReviewItems:      "trash",
 		AISessionDays:    90,
 		PackageCacheKeep: 2,
-		ProjectRoots:     []string{},
-		Notifications:    true,
+		ReduceMotion:     "system",
 		LastPlace:        "home",
 		LastPath:         "",
 	}
@@ -71,10 +68,10 @@ func (s Settings) Validate() error {
 	default:
 		return fmt.Errorf("unsupported package cache keep count %d", s.PackageCacheKeep)
 	}
-	for _, root := range s.ProjectRoots {
-		if !filepath.IsAbs(root) || filepath.Clean(root) != root {
-			return fmt.Errorf("project root %q is not a clean absolute path", root)
-		}
+	switch s.ReduceMotion {
+	case "system", "on", "off":
+	default:
+		return fmt.Errorf("unsupported reduce motion value %q", s.ReduceMotion)
 	}
 	if s.LastPath != "" && (!filepath.IsAbs(s.LastPath) || filepath.Clean(s.LastPath) != s.LastPath) {
 		return fmt.Errorf("last path %q is not a clean absolute path", s.LastPath)
@@ -82,26 +79,10 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-// Normalize sorts and de-duplicates list values.
+// Normalize trims text values.
 func (s *Settings) Normalize() {
-	seen := make(map[string]struct{}, len(s.ProjectRoots))
-	roots := make([]string, 0, len(s.ProjectRoots))
-	for _, root := range s.ProjectRoots {
-		root = strings.TrimSpace(root)
-		if root == "" {
-			continue
-		}
-		if _, exists := seen[root]; exists {
-			continue
-		}
-		seen[root] = struct{}{}
-		roots = append(roots, root)
-	}
-	sort.Strings(roots)
-	s.ProjectRoots = roots
-	if s.ProjectRoots == nil {
-		s.ProjectRoots = []string{}
-	}
+	s.ReviewItems = strings.TrimSpace(s.ReviewItems)
+	s.ReduceMotion = strings.TrimSpace(s.ReduceMotion)
 }
 
 // Load reads the settings file, returning defaults when it does not exist.

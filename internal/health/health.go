@@ -2,7 +2,6 @@
 package health
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,8 +15,6 @@ type Report struct {
 	PacmanLock   string `json:"pacmanLock"`
 	GraphicsLibs string `json:"graphicsLibs"`
 	DesktopEntry string `json:"desktopEntry"`
-	FailedUnits  string `json:"failedUnits"`
-	JournalSize  int64  `json:"journalSize"`
 }
 
 const (
@@ -30,31 +27,48 @@ const (
 	NotInstalled = "not installed"
 )
 
+// Reason returns the plain failure line for a check, or an empty string when it passes.
+func Reason(report Report) (string, string) {
+	if report.PolkitAgent != Running {
+		return "no polkit agent is running, root items are locked", "start a polkit authentication agent such as polkit-gnome"
+	}
+	if report.Pkexec != Found {
+		return "pkexec is missing, root items are locked", "install polkit, it provides pkexec"
+	}
+	if report.PacmanLock != Free {
+		return "pacman is busy, package removals are locked", "wait for the running pacman transaction to finish"
+	}
+	if report.GraphicsLibs != Found {
+		return "graphics libraries are missing, the window may not render", "install webkit2gtk-4.1 and gtk3"
+	}
+	return "", ""
+}
+
 // Check runs every read-only check once.
 func Check() Report {
+	home, _ := os.UserHomeDir()
 	return Report{
-		PolkitAgent:  polkitAgent(),
-		Pkexec:       binary("pkexec"),
-		PacmanLock:   pacmanLock(),
-		GraphicsLibs: graphicsLibs(),
-		DesktopEntry: desktopEntry(),
-		FailedUnits:  failedUnits(),
-		JournalSize:  journalSize(),
+		PolkitAgent:  polkitAgent(readProcessNames()),
+		Pkexec:       binary("pkexec", exec.LookPath),
+		PacmanLock:   pacmanLockAt("/var/lib/pacman/db.lck"),
+		GraphicsLibs: graphicsLibsIn([]string{"/usr/lib/libwebkit2gtk-4.1.so*", "/usr/lib/libgtk-3.so*", "/usr/lib/libgtk-4.so*"}),
+		DesktopEntry: desktopEntryAt(filepath.Join(home, ".local/share/applications/arch-clear.desktop")),
 	}
 }
 
-func binary(name string) string {
-	if _, err := exec.LookPath(name); err == nil {
+func binary(name string, lookPath func(string) (string, error)) string {
+	if _, err := lookPath(name); err == nil {
 		return Found
 	}
 	return Missing
 }
 
-func polkitAgent() string {
+func readProcessNames() []string {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return Missing
+		return nil
 	}
+	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -63,96 +77,31 @@ func polkitAgent() string {
 		if err != nil {
 			continue
 		}
-		comm := strings.TrimSpace(string(data))
-		if strings.Contains(comm, "polkit") && !strings.HasPrefix(comm, "polkitd") {
-			return Running
-		}
-		if comm == "polkit-gnome-au" || comm == "lxpolkit" || comm == "xfce-polkit" {
-			return Running
-		}
+		names = append(names, strings.TrimSpace(string(data)))
 	}
-	if _, err := os.Stat("/usr/lib/polkit-1/polkitd"); err == nil {
-		return Missing
+	return names
+}
+
+func polkitAgent(comms []string) string {
+	for _, comm := range comms {
+		if comm == "polkitd" {
+			continue
+		}
+		if strings.Contains(comm, "polkit") {
+			return Running
+		}
 	}
 	return Missing
 }
 
-func failedUnits() string {
-	if _, err := exec.LookPath("systemctl"); err != nil {
-		return Missing
-	}
-	output, err := exec.Command("systemctl", "--failed", "--no-legend", "--plain").Output()
-	if err != nil {
-		return Missing
-	}
-	count := 0
-	for _, line := range strings.Split(string(output), "\n") {
-		if strings.TrimSpace(line) != "" {
-			count++
-		}
-	}
-	if count == 0 {
-		return "none"
-	}
-	return fmt.Sprintf("%d failed", count)
-}
-
-func journalSize() int64 {
-	if _, err := exec.LookPath("journalctl"); err != nil {
-		return 0
-	}
-	output, err := exec.Command("journalctl", "--disk-usage").Output()
-	if err != nil {
-		return 0
-	}
-	fields := strings.Fields(string(output))
-	for index, field := range fields {
-		if field == "up" && index+1 < len(fields) {
-			return parseHumanBytes(fields[index+1])
-		}
-	}
-	return 0
-}
-
-func parseHumanBytes(text string) int64 {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return 0
-	}
-	multiplier := int64(1)
-	switch text[len(text)-1] {
-	case 'K':
-		multiplier = 1024
-	case 'M':
-		multiplier = 1024 * 1024
-	case 'G':
-		multiplier = 1024 * 1024 * 1024
-	case 'T':
-		multiplier = 1024 * 1024 * 1024 * 1024
-	}
-	if multiplier != 1 {
-		text = text[:len(text)-1]
-	}
-	var value float64
-	if _, err := fmt.Sscanf(text, "%f", &value); err != nil {
-		return 0
-	}
-	return int64(value * float64(multiplier))
-}
-
-func pacmanLock() string {
-	if _, err := os.Stat("/var/lib/pacman/db.lck"); err == nil {
+func pacmanLockAt(lock string) string {
+	if _, err := os.Stat(lock); err == nil {
 		return Locked
 	}
 	return Free
 }
 
-func graphicsLibs() string {
-	patterns := []string{
-		"/usr/lib/libwebkit2gtk-4.1.so*",
-		"/usr/lib/libgtk-3.so*",
-		"/usr/lib/libgtk-4.so*",
-	}
+func graphicsLibsIn(patterns []string) string {
 	for _, pattern := range patterns {
 		if matches, _ := filepath.Glob(pattern); len(matches) > 0 {
 			return Found
@@ -161,12 +110,8 @@ func graphicsLibs() string {
 	return Missing
 }
 
-func desktopEntry() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return NotInstalled
-	}
-	if _, err := os.Stat(filepath.Join(home, ".local/share/applications/arch-clear.desktop")); err == nil {
+func desktopEntryAt(path string) string {
+	if _, err := os.Stat(path); err == nil {
 		return Installed
 	}
 	return NotInstalled
