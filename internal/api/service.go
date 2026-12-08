@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"arch-clear/internal/hostdata"
@@ -27,6 +28,8 @@ type Service struct {
 	emitProgress func(run.Progress)
 	folderPicker func() (string, error)
 	analyzeStop  atomic.Bool
+	analyzeMu    sync.Mutex
+	analyzePart  FolderReport
 }
 
 // SetFolderPicker connects the native folder dialog owned by the runtime.

@@ -194,6 +194,10 @@ function stubService(config) {
         },
         Packages: async () => packages,
         CancelAnalyze: async () => {},
+        AnalyzeProgress: async () => ({
+          Path: '/fixture/root', Total: 5000000000, Running: true, FreeBytes: 92000000000, VolumeTotal: 100000000000,
+          Entries: [{ Name: 'incoming', Path: '/fixture/incoming', Size: 1000, Files: 3, IsDir: true }]
+        }),
         FolderMtime: async () => 1700000000,
         Places: async () => ({
           Places: [
@@ -243,6 +247,7 @@ function stubService(config) {
         AnalyzeHome: async () => analysis,
         AnalyzeFolder: async (path) => {
           if (!path) {
+            await new Promise((resolve) => setTimeout(resolve, 700))
             return {
               Path: '/fixture/root',
               Total: 8000000000,
@@ -390,6 +395,20 @@ try {
 
   await page.getByRole('tab', { name: 'analyze' }).click()
   await page.waitForSelector('[data-analysis-screen]')
+  await page.waitForSelector('[data-folder-row]:has-text("incoming")')
+  const partialShown = (await page.locator('.side-summary').innerText()).includes('1 items')
+  assert.ok(partialShown, 'a partial progress report must render while scanning')
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('[data-folder-row]').length === 9, { timeout: 5000 })
+  } catch (error) {
+    console.log('PARTIAL DEBUG', JSON.stringify({
+      rows: await page.locator('[data-folder-row]').allTextContents(),
+      summary: await page.locator('.side-summary').innerText(),
+      errors: pageErrors
+    }))
+    throw error
+  }
+  await delay(700)
   try {
     await page.waitForSelector('[data-tile]', { timeout: 5000 })
   } catch (error) {

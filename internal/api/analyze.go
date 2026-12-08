@@ -38,6 +38,7 @@ type FolderReport struct {
 	Protected  bool
 	Reason     string
 	Unreadable int
+	Running    bool
 }
 
 // CancelAnalyze asks a running AnalyzeFolder walk to stop at the next entry.
@@ -79,7 +80,8 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 
 	s.analyzeStop.Store(false)
 	stopped := func() bool { return s.analyzeStop.Load() }
-	report := FolderReport{Path: path, Entries: []FolderEntry{}}
+	report := FolderReport{Path: path, Entries: []FolderEntry{}, Running: true}
+	s.setProgress(report)
 	rootStat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return FolderReport{}, errors.New("folder has no device information")
@@ -142,6 +144,7 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 		entry.CanMark = entry.MarkReason == ""
 		report.Entries = append(report.Entries, entry)
 		report.Total += entry.Size
+		s.setProgress(report)
 	}
 	entries := report.Entries
 	sort.Slice(entries, func(i, j int) bool {
@@ -151,7 +154,29 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 		return entries[i].Size > entries[j].Size
 	})
 	report.Entries = entries
+	report.Running = false
+	s.setProgress(report)
 	return report, nil
+}
+
+// AnalyzeProgress returns the partial report of the running or last scan.
+func (s *Service) AnalyzeProgress() FolderReport {
+	s.analyzeMu.Lock()
+	defer s.analyzeMu.Unlock()
+	report := s.analyzePart
+	report.Entries = append([]FolderEntry(nil), s.analyzePart.Entries...)
+	return report
+}
+
+func (s *Service) setProgress(report FolderReport) {
+	s.analyzeMu.Lock()
+	s.analyzePart = FolderReport{
+		Path: report.Path, Total: report.Total, FreeBytes: report.FreeBytes,
+		VolumeTotal: report.VolumeTotal, Entries: append([]FolderEntry(nil), report.Entries...),
+		Protected: report.Protected, Reason: report.Reason, Unreadable: report.Unreadable,
+		Running: report.Running,
+	}
+	s.analyzeMu.Unlock()
 }
 
 // MarkForbidden reports why path cannot be marked for removal.
