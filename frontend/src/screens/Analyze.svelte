@@ -38,6 +38,8 @@
   let unreadable = 0
   let pollTimer = 0
   let currentMtime = 0
+  let progressTimer = 0
+  let requestPath = ''
 
   $: current = history[history.length - 1] || null
   $: entries = current?.Entries || []
@@ -249,7 +251,10 @@
     }
     loading = true
     error = ''
+    requestPath = path
     const id = ++requestID
+    clearInterval(progressTimer)
+    progressTimer = setInterval(() => pollProgress(id), 250)
     try {
       if (!service?.AnalyzeFolder) throw new Error('the disk analysis service is unavailable')
       const report = await service.AnalyzeFolder(path)
@@ -262,13 +267,37 @@
       if (id === requestID && !quiet) error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
       return false
     } finally {
-      if (id === requestID) loading = false
+      if (id === requestID) {
+        loading = false
+        clearInterval(progressTimer)
+      }
     }
+  }
+
+  async function pollProgress(id) {
+    if (id !== requestID || !loading || !service?.AnalyzeProgress) return
+    try {
+      const partial = await service.AnalyzeProgress()
+      if (id !== requestID || !loading || !partial?.Running) return
+      if (requestPath && partial.Path !== requestPath) return
+      mergeProgress(partial)
+    } catch {
+      // progress is best effort
+    }
+  }
+
+  function mergeProgress(partial) {
+    if (!history.length || history[history.length - 1].Path !== partial.Path) {
+      if (history.length) return
+      history = [{ ...partial }]
+      return
+    }
+    history = [...history.slice(0, -1), { ...partial }]
   }
 
   function pushReport(report) {
     const existing = history.findIndex((entry) => entry.Path === report.Path)
-    if (existing >= 0) history = history.slice(0, existing + 1)
+    if (existing >= 0) history = [...history.slice(0, existing), report]
     else history = [...history, report]
     selected = new Set()
     expanded = new Set()

@@ -117,3 +117,28 @@ func TestFolderMtimeChanges(t *testing.T) {
 		t.Fatalf("mtime did not change: %d then %d", before, after)
 	}
 }
+
+func TestAnalyzeProgressReturnsAPartialCopy(t *testing.T) {
+	service := NewService(nil)
+	service.setProgress(FolderReport{
+		Path: "/fixture", Total: 10, Running: true,
+		Entries: []FolderEntry{{Name: "a", Path: "/fixture/a", Size: 10}},
+	})
+	partial := service.AnalyzeProgress()
+	if !partial.Running || partial.Total != 10 || len(partial.Entries) != 1 {
+		t.Fatalf("partial = %+v", partial)
+	}
+	partial.Entries[0].Name = "changed"
+	if service.AnalyzeProgress().Entries[0].Name != "a" {
+		t.Fatal("progress must be returned as a copy")
+	}
+
+	root := t.TempDir()
+	if _, err := service.AnalyzeFolder(root); err != nil {
+		t.Fatal(err)
+	}
+	final := service.AnalyzeProgress()
+	if final.Running || final.Path != root {
+		t.Fatalf("final progress = %+v", final)
+	}
+}
