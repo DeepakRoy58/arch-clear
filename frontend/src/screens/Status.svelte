@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { displaySize } from '../displaySize'
   import Icon from '../icons/Icon.svelte'
+  import Sparkline from '../parts/Sparkline.svelte'
 
   export let service
 
@@ -195,27 +196,6 @@
     }
   }
 
-  function sparkPoints(values) {
-    if (values.length < 2) return ''
-    const min = Math.min(...values)
-    const range = Math.max(...values) - min || 1
-    return values.map((value, index) => {
-      const x = (index / (values.length - 1)) * 100
-      const y = 28 - ((value - min) / range) * 22
-      return `${x},${y}`
-    }).join(' ')
-  }
-
-  function sparkCurrent(values) {
-    if (!values.length) return { x: 0, y: 16 }
-    const min = Math.min(...values)
-    const range = Math.max(...values) - min || 1
-    return {
-      x: values.length === 1 ? 50 : 100,
-      y: 28 - ((values[values.length - 1] - min) / range) * 22
-    }
-  }
-
   onMount(() => {
     refresh()
     refreshTimer = setInterval(refresh, 1000)
@@ -245,12 +225,9 @@
           <strong>{metric.value}</strong>
           <span>{metric.unit}</span>
         </div>
-        <svg class="status-sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label={`${metric.label} recent trend`}>
-          <polyline points={sparkPoints(metric.trend)} />
-          {#if metric.trend.length}
-            <circle cx={sparkCurrent(metric.trend).x} cy={sparkCurrent(metric.trend).y} r="1.8" />
-          {/if}
-        </svg>
+        <div class="status-sparkline">
+          <Sparkline values={metric.trend} label={`${metric.label} recent trend`} />
+        </div>
         <p>{metric.detail}</p>
       </article>
     {/each}
@@ -431,20 +408,6 @@
   .status-sparkline {
     width: 100%;
     height: 24px;
-    overflow: visible;
-  }
-
-  .status-sparkline polyline {
-    fill: none;
-    stroke: var(--screen-accent);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .status-sparkline circle {
-    fill: var(--screen-accent);
   }
 
   .status-state,
