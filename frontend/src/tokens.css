@@ -160,6 +160,12 @@ samp,
   scrollbar-gutter: stable;
 }
 
+/* the window itself never reserves a gutter, only the scrolling panels do */
+html,
+body {
+  scrollbar-gutter: auto;
+}
+
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;

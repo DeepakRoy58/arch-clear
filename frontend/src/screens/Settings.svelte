@@ -473,7 +473,8 @@
     left: 3px;
     width: calc((100% - 6px) / var(--count));
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--ink-hairline);
     transform: translateX(calc(var(--index) * 100%));
     transition: transform 200ms var(--easing);
   }
@@ -481,13 +482,16 @@
   .segmented button {
     position: relative;
     z-index: 1;
+    flex: 1 1 0;
+    min-width: 58px;
     height: 24px;
-    padding: 0 12px;
+    padding: 0 10px;
     border: 0;
     background: transparent;
     color: var(--ink-text-dim);
     cursor: pointer;
     font: 12px var(--font-ui);
+    text-align: center;
     text-transform: lowercase;
   }
 
