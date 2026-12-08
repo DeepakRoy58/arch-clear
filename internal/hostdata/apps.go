@@ -26,6 +26,8 @@ type Application struct {
 	Icon            string
 	Categories      []string
 	Size            int64
+	Installed       int64
+	LastUsed        int64
 	Startup         bool
 	UpdateAvailable bool
 }
@@ -90,6 +92,10 @@ func Applications() ([]Application, error) {
 			application, ok := applicationFromEntry(path, root, values)
 			if !ok {
 				return nil
+			}
+			if info, err := entry.Info(); err == nil {
+				application.Installed = info.ModTime().Unix()
+				application.LastUsed = info.ModTime().Unix()
 			}
 			if application.Package != "" {
 				if pkg, found := packageByName[application.Package]; found {
