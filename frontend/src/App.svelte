@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
   import NavPill from './parts/NavPill.svelte'
+  import Confirm from './parts/Confirm.svelte'
   import CleanScreen from './screens/Clean.svelte'
   import AppsScreen from './screens/Apps.svelte'
   import StatusScreen from './screens/Status.svelte'
@@ -13,7 +14,6 @@
   const primaryTabs = ['clean', 'apps', 'status', 'analyze', 'packages']
   let items = []
   let service = null
-  let safeMode = false
   let activeTab = 'clean'
   let startupError = ''
   let confirmOpen = false
@@ -23,13 +23,16 @@
   let cleanupResult = null
   let cleanupRunning = false
   let progressSteps = []
-  let confirmAcknowledged = false
   let selectedPaths = []
   let stopProgressListener = null
 
   $: selectedItems = items.filter((item) => selectedPaths.includes(item.path))
   $: selectedSize = selectedItems.reduce((total, item) => total + item.size, 0)
   $: totalSize = items.reduce((total, item) => total + item.size, 0)
+  $: confirmItems = (cleanupPreview?.Items || []).map((item) => ({
+    path: item.Path,
+    size: displaySize(item.Size)
+  }))
 
   function toggleSelection(path) {
     selectedPaths = selectedPaths.includes(path)
@@ -57,19 +60,22 @@
         const unsubscribe = window.runtime.EventsOn('cleanup-progress', recordProgress)
         if (typeof unsubscribe === 'function') stopProgressListener = unsubscribe
       }
-      safeMode = await service.DemoMode()
       await service.FrontendReady()
-      const scanItems = await service.Scan()
-      items = scanItems.map((item) => ({
-        path: item.Path,
-        name: item.Path.split('/').filter(Boolean).at(-1) || item.Description || item.Path,
-        reason: item.Reason,
-        size: Number(item.Size) || 0,
-        tier: item.Tier
-      }))
+      await rescan()
     } catch (error) {
       startupError = error instanceof Error ? error.message : String(error)
     }
+  }
+
+  async function rescan() {
+    const scanItems = await service.Scan()
+    items = scanItems.map((item) => ({
+      path: item.Path,
+      name: item.Path.split('/').filter(Boolean).at(-1) || item.Description || item.Path,
+      reason: item.Reason,
+      size: Number(item.Size) || 0,
+      tier: item.Tier
+    }))
   }
 
   function recordProgress(step) {
@@ -83,19 +89,22 @@
   }
 
   async function confirmCleanup() {
-    if (!cleanupPreview || !confirmAcknowledged || cleanupRunning || !service) return
+    if (!cleanupPreview || cleanupRunning || !service) return
     cleanupRunning = true
     cleanupError = ''
     try {
       const result = await service.ExecuteCleanup([...selectedPaths], cleanupPreview.PlanHash)
       if (result.PlanHash !== cleanupPreview.PlanHash) {
-        throw new Error('The cleanup plan changed; review it again.')
+        throw new Error('the cleanup plan changed, review it again.')
       }
-      if (!result.Finished) throw new Error('Cleanup did not finish.')
+      if (!result.Finished) throw new Error('cleanup did not finish.')
       for (const step of result.Steps || []) recordProgress(step)
       cleanupResult = result
+      selectedPaths = []
+      confirmOpen = false
+      await rescan()
     } catch (error) {
-      cleanupError = error instanceof Error ? error.message : String(error)
+      cleanupError = (error instanceof Error ? error.message : String(error)).toLowerCase()
     } finally {
       cleanupRunning = false
     }
@@ -110,11 +119,10 @@
     cleanupResult = null
     cleanupRunning = false
     progressSteps = []
-    confirmAcknowledged = false
     try {
       cleanupPreview = await service.PreviewCleanup([...selectedPaths])
     } catch (error) {
-      cleanupError = error instanceof Error ? error.message : String(error)
+      cleanupError = (error instanceof Error ? error.message : String(error)).toLowerCase()
     } finally {
       cleanupBusy = false
     }
@@ -206,56 +214,15 @@
     {/if}
 
     {#if confirmOpen}
-      <div class="dialog-backdrop">
-        <dialog open class="confirm-card" aria-modal="true" aria-labelledby="confirm-title">
-          <p class="dialog-label">review selected items</p>
-          <h2 id="confirm-title">Nothing changes without your confirmation.</h2>
-          {#if cleanupBusy}
-            <p role="status">Refreshing the selected items…</p>
-          {:else if cleanupError}
-            <p class="cleanup-error" role="alert">{cleanupError}</p>
-          {:else if cleanupPreview}
-            <p class="preview-summary">{cleanupPreview.Items.length} selected · {displaySize(cleanupPreview.TotalSize)}</p>
-            <ul class="preview-items" data-cleanup-preview>
-              {#each cleanupPreview.Items as item (item.Path)}
-                <li>
-                  <strong>{item.Description || item.Path.split('/').filter(Boolean).at(-1)}</strong>
-                  <span>{item.Reason}</span>
-                  <small>{displaySize(item.Size)}</small>
-                </li>
-              {/each}
-            </ul>
-            <label class="review-acknowledgement">
-              <input type="checkbox" bind:checked={confirmAcknowledged} />
-              I have reviewed these items.
-            </label>
-            {#if safeMode}
-              <p class="demo-notice">Safe mode is read only; nothing is removed.</p>
-            {/if}
-            {#if progressSteps.length}
-              <ol class="cleanup-progress" aria-label="cleanup progress">
-                {#each progressSteps as step, index (`${step.Index}-${step.Status}`)}
-                  <li data-cleanup-step={step.Status} role="status">
-                    <strong>{step.Status}</strong>
-                    <span>step {step.Index} of {step.Total}</span>
-                    <small>{step.Message}</small>
-                  </li>
-                {/each}
-              </ol>
-            {/if}
-          {/if}
-          <div class="dialog-actions">
-            <button class="dialog-close" disabled={cleanupRunning} on:click={() => (confirmOpen = false)}>close</button>
-            {#if cleanupPreview}
-              <button
-                class="dialog-run"
-                disabled={!confirmAcknowledged || cleanupBusy || cleanupRunning || cleanupResult?.Finished}
-                on:click={confirmCleanup}
-              >{cleanupRunning ? 'running…' : cleanupResult?.Finished ? 'finished' : safeMode ? 'run in safe mode' : 'confirm cleanup'}</button>
-            {/if}
-          </div>
-        </dialog>
-      </div>
+      <Confirm
+        items={confirmItems}
+        totalSize={displaySize(cleanupPreview?.TotalSize || 0)}
+        action={`remove ${displaySize(cleanupPreview?.TotalSize || 0)}`}
+        busy={cleanupBusy || cleanupRunning}
+        error={cleanupError}
+        onCancel={() => (confirmOpen = false)}
+        onConfirm={confirmCleanup}
+      />
     {/if}
 
   </div>

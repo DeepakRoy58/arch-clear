@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"arch-clear/frontend"
 	"arch-clear/internal/api"
 	"arch-clear/internal/buildinfo"
+	"arch-clear/internal/guard"
 	"arch-clear/internal/run"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -22,11 +24,27 @@ import (
 
 // Main logs process startup and dispatches the supported command-line forms.
 func Main(args []string) int {
+	if err := applySandbox(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	if err := logStage("start"); err != nil {
 		fmt.Fprintf(os.Stderr, "write startup log: %v\n", err)
 		return 1
 	}
 	return Run(args)
+}
+
+func applySandbox() error {
+	override := os.Getenv("ARCH_CLEAR_HOME")
+	if override == "" {
+		return nil
+	}
+	root, err := guard.SandboxHome(override)
+	if err != nil {
+		return fmt.Errorf("refuse ARCH_CLEAR_HOME: %w", err)
+	}
+	return os.Setenv("HOME", root)
 }
 
 // Run dispatches supported command-line forms.
@@ -40,8 +58,16 @@ func Run(args []string) int {
 			fmt.Fprintln(os.Stderr, "helper is disabled in demo mode")
 			return 1
 		}
-		fmt.Fprintln(os.Stderr, "helper is unavailable")
-		return 1
+		input, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read helper plan: %v\n", err)
+			return 1
+		}
+		if err := run.RemoveAsHelper(input); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if len(args) != 0 {
 		fmt.Fprintln(os.Stderr, "usage: arch-clear [--version|helper]")

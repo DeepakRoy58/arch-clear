@@ -90,11 +90,14 @@ func TestPreviewCleanupHashesOnlyFreshSelectedItems(t *testing.T) {
 	}
 }
 
-func TestExecuteCleanupDoesNotRemoveItemsOutsideDemoMode(t *testing.T) {
+func TestExecuteCleanupRemovesSelectedItemsOutsideDemoMode(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("ARCH_CLEAR_DEMO", "0")
-	path := filepath.Join(t.TempDir(), "keep-me")
+	path := filepath.Join(home, ".cache", "arch-clear-fixture", "keep-me")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -107,14 +110,14 @@ func TestExecuteCleanupDoesNotRemoveItemsOutsideDemoMode(t *testing.T) {
 	}
 
 	result, err := service.ExecuteCleanup([]string{path}, preview.PlanHash)
-	if !errors.Is(err, run.ErrProductionExecutorDisabled) {
-		t.Fatalf("ExecuteCleanup() error = %v, want disabled executor error", err)
+	if err != nil {
+		t.Fatalf("ExecuteCleanup() error = %v", err)
 	}
-	if result.Finished {
-		t.Fatal("disabled production execution reported completion")
+	if !result.Finished {
+		t.Fatal("production execution did not report completion")
 	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("production execution changed the fixture: %v", err)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("production execution left the fixture behind: %v", err)
 	}
 }
 

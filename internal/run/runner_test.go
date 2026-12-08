@@ -1,7 +1,6 @@
 package run
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -54,32 +53,90 @@ func TestDemoPlanExecutorDoesNotRemoveItems(t *testing.T) {
 	}
 }
 
-func TestProductionExecutorRefusesFilesystemChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "keep-me")
-	if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+func TestPlanExecutorRemovesFixtureTree(t *testing.T) {
+	root := t.TempDir()
+	cacheFile := filepath.Join(root, ".cache", "app", "blob.bin")
+	cacheDir := filepath.Join(root, ".cache", "old-tool")
+	if err := os.MkdirAll(filepath.Dir(cacheFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cacheDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cacheFile, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "nested.txt"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
 
-	p := plan.PlanFromItems([]plan.Item{{Path: path, Size: 7, Tier: 0, Reason: "fixture"}})
-	if err := NewPlanExecutor().ExecutePlan(p); !errors.Is(err, ErrProductionExecutorDisabled) {
-		t.Fatalf("ExecutePlan() error = %v, want ErrProductionExecutorDisabled", err)
+	items := []plan.Item{
+		{Path: cacheFile, Size: 7, Tier: 0, Reason: "cache"},
+		{Path: cacheDir, Size: 7, Tier: 0, Reason: "cache"},
 	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("production executor changed the fixture: %v", err)
+	p := plan.PlanFromItems(items)
+	var progress []Progress
+	executor := &PlanExecutor{Root: root}
+	if err := executor.ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	}); err != nil {
+		t.Fatalf("execute production plan: %v", err)
+	}
+	if len(progress) != 2 || progress[0].Status != "removed" || progress[1].Status != "removed" {
+		t.Fatalf("progress = %+v, want two removed steps", progress)
+	}
+	for _, item := range items {
+		if _, err := os.Stat(item.Path); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists after removal: %v", item.Path, err)
+		}
 	}
 }
 
-func TestProductionExecutorDoesNotEmitProgress(t *testing.T) {
-	p := plan.PlanFromItems([]plan.Item{{Path: "/cache/fixture", Size: 7, Tier: 0}})
-	var progress []Progress
-	err := NewPlanExecutor().ExecutePlanWithProgress(p, func(step Progress) {
-		progress = append(progress, step)
-	})
-	if !errors.Is(err, ErrProductionExecutorDisabled) {
-		t.Fatalf("ExecutePlanWithProgress() error = %v, want disabled executor error", err)
+func TestPlanExecutorRefusesPathOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "keep-me")
+	if err := os.WriteFile(outside, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if len(progress) != 0 {
-		t.Fatalf("production progress = %+v, want none", progress)
+	p := plan.PlanFromItems([]plan.Item{{Path: outside, Size: 7, Tier: 0, Reason: "fixture"}})
+	var progress []Progress
+	executor := &PlanExecutor{Root: root}
+	if err := executor.ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	}); err != nil {
+		t.Fatalf("execute production plan: %v", err)
+	}
+	if len(progress) != 1 || progress[0].Status != "failed" {
+		t.Fatalf("progress = %+v, want one failed step", progress)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("executor changed a path outside its root: %v", err)
+	}
+}
+
+func TestPlanExecutorRefusesSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, ".cache", "target")
+	if err := os.MkdirAll(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, ".cache", "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	p := plan.PlanFromItems([]plan.Item{{Path: link, Size: 7, Tier: 0, Reason: "fixture"}})
+	var progress []Progress
+	executor := &PlanExecutor{Root: root}
+	if err := executor.ExecutePlanWithProgress(p, func(step Progress) {
+		progress = append(progress, step)
+	}); err != nil {
+		t.Fatalf("execute production plan: %v", err)
+	}
+	if len(progress) != 1 || progress[0].Status != "failed" {
+		t.Fatalf("progress = %+v, want one failed step", progress)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatalf("executor removed a symlink: %v", err)
 	}
 }
 
