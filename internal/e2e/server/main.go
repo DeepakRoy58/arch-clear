@@ -36,7 +36,7 @@ var allowed = map[string]bool{
 	"DemoMode": true, "FrontendReady": true, "Scan": true,
 	"PreviewCleanup": true, "ExecuteCleanup": true,
 	"Applications": true, "Packages": true, "SystemStatus": true,
-	"AnalyzeHome": true, "History": true,
+	"AnalyzeHome": true, "AnalyzeFolder": true, "History": true,
 	"Settings": true, "SaveSettings": true, "ResetSettings": true, "ClearHistory": true,
 	"HealthReport": true, "InstallDesktopEntry": true, "OpenStateFolder": true,
 	"StateInfo": true, "License": true, "BuildInfo": true, "OpenPath": true,

@@ -1,491 +1,927 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { displaySize } from '../displaySize'
+  import Icon from '../icons/Icon.svelte'
+  import Confirm from '../parts/Confirm.svelte'
 
-  let report = null
-  let selectedName = ''
+  export let service
+
+  const STRATA = 6
+  const SESSION_TTL = 5 * 60 * 1000
+
+  let history = []
   let loading = false
   let error = ''
-  $: entries = report?.Entries || []
-  $: selectedEntry = entries.find((entry) => entry.Name === selectedName) || entries[0] || null
-  $: maxEntrySize = Math.max(...entries.map((entry) => entry.Size), 1)
-  $: usedPercent = report?.TotalBytes > 0
-    ? Math.min(100, (report.UsedBytes / report.TotalBytes) * 100)
-    : 0
+  let selected = new Set()
+  let expanded = new Set()
+  let hovered = ''
+  let menu = null
+  let requestID = 0
+  let sessionCache = new Map()
+  let confirmOpen = false
+  let confirmBusy = false
+  let confirmRunning = false
+  let confirmError = ''
+  let confirmPreview = null
+  let mapElement
 
-  async function analyzeHome() {
+  $: current = history[history.length - 1] || null
+  $: entries = current?.Entries || []
+  $: total = entries.reduce((sum, entry) => sum + entry.Size, 0)
+  $: fileCount = entries.reduce((sum, entry) => sum + entry.Files, 0)
+  $: ranked = [...entries].filter((entry) => entry.Size > 0).sort((a, b) => b.Size - a.Size)
+  $: visible = ranked.slice(0, STRATA)
+  $: smallLimit = total * 0.015
+  $: smallEntries = ranked.slice(STRATA).filter((entry) => entry.Size < smallLimit)
+  $: otherEntries = ranked.slice(STRATA).filter((entry) => entry.Size >= smallLimit)
+  $: otherSize = otherEntries.reduce((sum, entry) => sum + entry.Size, 0)
+  $: segments = buildSegments(current, visible, otherSize)
+  $: mapItems = buildMapItems(visible, smallEntries, otherEntries, expanded)
+  $: tiles = mapItems.length ? squarify(mapItems, 0, 0, 1000, 620) : []
+  $: selectedSize = entries.filter((entry) => selected.has(entry.Path)).reduce((sum, entry) => sum + entry.Size, 0)
+  $: confirmItems = (confirmPreview?.Items || []).map((item) => ({ path: item.Path, size: displaySize(item.Size) }))
+
+  function colorFor(index) {
+    return `var(--strata-${(index % STRATA) + 1})`
+  }
+
+  function buildSegments(current, visible, otherSize) {
+    const used = total
+    const free = Math.max(0, current?.FreeBytes || 0)
+    const all = used + free || 1
+    const list = visible.map((entry, index) => ({ key: entry.Path, label: entry.Name, size: entry.Size, color: colorFor(index), kind: 'entry' }))
+    if (otherSize > 0) list.push({ key: 'other', label: 'other', size: otherSize, color: '#8A7566', kind: 'other' })
+    if (free > 0) list.push({ key: 'free', label: 'free', size: free, color: 'transparent', kind: 'free' })
+    return list.map((segment) => ({ ...segment, width: Math.max(0.2, (segment.size / all) * 100) }))
+  }
+
+  function buildMapItems(visible, smallEntries, otherEntries, expanded) {
+    const items = visible.map((entry, index) => ({
+      key: entry.Path,
+      label: entry.Name,
+      size: entry.Size,
+      color: colorFor(index),
+      entry,
+      merged: false
+    }))
+    if (smallEntries.length) {
+      items.push({
+        key: 'merged',
+        label: `${smallEntries.length} items`,
+        size: smallEntries.reduce((sum, entry) => sum + entry.Size, 0),
+        color: '#8A7566',
+        merged: true
+      })
+    }
+    for (const entry of otherEntries) {
+      items.push({ key: entry.Path, label: entry.Name, size: entry.Size, color: '#8A7566', entry, merged: false })
+    }
+    if (expanded.has('merged')) {
+      const index = items.findIndex((item) => item.key === 'merged')
+      const spread = smallEntries.map((entry, offset) => ({
+        key: entry.Path,
+        label: entry.Name,
+        size: entry.Size,
+        color: colorFor(STRATA + offset),
+        entry,
+        merged: false
+      }))
+      items.splice(index, 1, ...spread)
+    }
+    return items.filter((item) => item.size > 0)
+  }
+
+  function squarify(items, x, y, width, height) {
+    const totalValue = items.reduce((sum, item) => sum + item.size, 0)
+    if (!totalValue || width <= 0 || height <= 0) return []
+    const scale = (width * height) / totalValue
+    let nodes = items.map((item) => ({ ...item, area: item.size * scale }))
+    const result = []
+    let rx = x
+    let ry = y
+    let rw = width
+    let rh = height
+
+    const worst = (row, side) => {
+      if (!row.length || side <= 0) return Infinity
+      const sum = row.reduce((acc, node) => acc + node.area, 0)
+      const max = Math.max(...row.map((node) => node.area))
+      const min = Math.min(...row.map((node) => node.area))
+      return Math.max((side * side * max) / (sum * sum), (sum * sum) / (side * side * min))
+    }
+
+    while (nodes.length) {
+      const shortSide = Math.min(rw, rh)
+      const row = [nodes[0]]
+      let index = 1
+      while (index < nodes.length && worst([...row, nodes[index]], shortSide) <= worst(row, shortSide)) {
+        row.push(nodes[index])
+        index += 1
+      }
+      nodes = nodes.slice(row.length)
+      const rowArea = row.reduce((acc, node) => acc + node.area, 0)
+      if (rw >= rh) {
+        const rowWidth = rowArea / rh
+        let oy = ry
+        for (const node of row) {
+          const nodeHeight = node.area / rowWidth
+          result.push({ ...node, x: rx, y: oy, w: rowWidth, h: nodeHeight })
+          oy += nodeHeight
+        }
+        rx += rowWidth
+        rw -= rowWidth
+      } else {
+        const rowHeight = rowArea / rw
+        let ox = rx
+        for (const node of row) {
+          const nodeWidth = node.area / rowHeight
+          result.push({ ...node, x: ox, y: ry, w: nodeWidth, h: rowHeight })
+          ox += nodeWidth
+        }
+        ry += rowHeight
+        rh -= rowHeight
+      }
+    }
+    return result
+  }
+
+  function tileStyle(tile) {
+    const light = `color-mix(in srgb, ${tile.color} 90%, white)`
+    return `left: calc(${tile.x / 10}% + 2px); top: calc(${tile.y / 6.2}% + 2px); width: calc(${tile.w / 10}% - 4px); height: calc(${tile.h / 6.2}% - 4px); background: linear-gradient(135deg, ${light}, ${tile.color});`
+  }
+
+  function tileFont(tile) {
+    const area = (tile.w / 10) * (tile.h / 6.2)
+    return Math.max(13, Math.min(20, Math.round(13 + area * 0.035)))
+  }
+
+  function share(tile) {
+    return total > 0 ? ((tile.size / total) * 100).toFixed(1) : '0.0'
+  }
+
+  async function load(path) {
+    const cached = sessionCache.get(path)
+    if (cached && Date.now() - cached.at < SESSION_TTL) {
+      pushReport(cached.report)
+      return
+    }
     loading = true
     error = ''
+    const id = ++requestID
     try {
-      report = null
-      selectedName = ''
-      const service = window.go?.api?.Service
-      if (!service?.AnalyzeHome) throw new Error('The disk analysis service is unavailable.')
-      report = await service.AnalyzeHome()
+      if (!service?.AnalyzeFolder) throw new Error('the disk analysis service is unavailable')
+      const report = await service.AnalyzeFolder(path)
+      if (id !== requestID) return
+      sessionCache.set(path, { report, at: Date.now() })
+      pushReport(report)
+      if (cached) load(path)
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      if (id === requestID) error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
-      loading = false
+      if (id === requestID) loading = false
     }
   }
 
-  function segmentCount(size) {
-    return Math.max(1, Math.round((size / maxEntrySize) * 12))
+  function pushReport(report) {
+    const existing = history.findIndex((entry) => entry.Path === report.Path)
+    if (existing >= 0) history = history.slice(0, existing + 1)
+    else history = [...history, report]
+    selected = new Set()
+    expanded = new Set()
+    menu = null
   }
 
-  function tileSpan(size) {
-    return Math.max(1, Math.min(4, Math.round((size / maxEntrySize) * 4)))
+  function goUp() {
+    if (history.length > 1) history = history.slice(0, -1)
+    selected = new Set()
+    expanded = new Set()
   }
 
-  function entryShare(size) {
-    return report?.TotalBytes > 0
-      ? `${((size / report.TotalBytes) * 100).toFixed(1)}%`
-      : '0%'
+  function goRoot() {
+    if (history.length > 1) {
+      history = [history[0]]
+      selected = new Set()
+      expanded = new Set()
+    }
   }
 
-  onMount(analyzeHome)
+  function descend(path) {
+    load(path)
+  }
+
+  function cancel() {
+    requestID += 1
+    loading = false
+  }
+
+  function toggleMark(entry) {
+    if (!entry || entry.Protected) return
+    const next = new Set(selected)
+    if (next.has(entry.Path)) next.delete(entry.Path)
+    else next.add(entry.Path)
+    selected = next
+  }
+
+  function openMenu(event, entry) {
+    event.preventDefault()
+    menu = { x: event.clientX, y: event.clientY, entry }
+  }
+
+  function closeMenu() {
+    menu = null
+  }
+
+  async function openInFileManager(entry) {
+    try {
+      await service.OpenPath(entry.Path)
+    } catch (cause) {
+      error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    }
+  }
+
+  async function copyPath(entry) {
+    try {
+      await navigator.clipboard.writeText(entry.Path)
+    } catch {
+      error = 'clipboard is unavailable'
+    }
+  }
+
+  function onKeydown(event) {
+    if (['input', 'textarea'].includes(document.activeElement?.tagName?.toLowerCase())) return
+    if (event.key === 'Backspace' || (event.altKey && event.key === 'ArrowLeft')) {
+      event.preventDefault()
+      goUp()
+    }
+    if (event.key === 'Escape' && menu) menu = null
+  }
+
+  function onMapKey(event, tile) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      if (tile.merged) {
+        const next = new Set(expanded)
+        next.add('merged')
+        expanded = next
+      } else if (tile.entry) {
+        if (event.key === ' ') toggleMark(tile.entry)
+        else descend(tile.entry.Path)
+      }
+    }
+  }
+
+  async function requestRemoval() {
+    if (!selected.size || !service) return
+    confirmOpen = true
+    confirmBusy = true
+    confirmError = ''
+    confirmPreview = null
+    try {
+      confirmPreview = await service.PreviewCleanup([...selected])
+    } catch (cause) {
+      confirmError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      confirmBusy = false
+    }
+  }
+
+  async function confirmRemoval() {
+    if (!confirmPreview || confirmRunning) return
+    confirmRunning = true
+    confirmError = ''
+    const removed = new Set([...selected])
+    try {
+      const result = await service.ExecuteCleanup([...selected], confirmPreview.PlanHash)
+      if (!result.Finished) throw new Error('removal did not finish')
+      confirmOpen = false
+      selected = new Set()
+      sessionCache.delete(current.Path)
+      await load(current.Path)
+      if (result.Steps?.some((step) => step.Status === 'failed')) {
+        error = 'some items could not be removed'
+      }
+    } catch (cause) {
+      confirmError = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      confirmRunning = false
+    }
+  }
+
+  onMount(() => {
+    window.addEventListener('keydown', onKeydown)
+    window.addEventListener('click', closeMenu)
+    load('')
+  })
+
+  onDestroy(() => {
+    window.removeEventListener('keydown', onKeydown)
+    window.removeEventListener('click', closeMenu)
+  })
 </script>
 
 <section class="analysis-screen" aria-label="home folder analysis" data-analysis-screen>
-  <header class="analysis-toolbar">
-    <div class="analysis-root">
-      <span class="root-mark" aria-hidden="true">/</span>
-      <span>home folder</span>
-      <span class="read-only-label">read only</span>
-    </div>
-    <div class="analysis-actions">
-      {#if report}
-        <span>{report.ScannedEntries} entries scanned</span>
+  <aside class="analyze-side">
+    <p class="side-summary" data-side-summary>{entries.length} items, {displaySize(total)}</p>
+    <p class="side-caption">current folder</p>
+    <div class="folder-list" data-folder-list>
+      {#each entries as entry (entry.Path)}
+        <div class="folder-row" data-folder-row on:mouseenter={() => (hovered = entry.Path)} on:mouseleave={() => (hovered = '')} on:contextmenu={(event) => openMenu(event, entry)}>
+          <button type="button" class="folder-main" on:click={() => descend(entry.Path)}>
+            <span class="folder-icon" aria-hidden="true"><Icon name="home" size={18} /></span>
+            <span class="folder-copy">
+              <strong>{entry.Name}</strong>
+              <span>{displaySize(entry.Size)}</span>
+            </span>
+            <span class="folder-chevron" aria-hidden="true">›</span>
+          </button>
+          {#if hovered === entry.Path}
+            <span class="folder-actions">
+              <button type="button" aria-label={`Open ${entry.Name} in file manager`} on:click={() => openInFileManager(entry)}><Icon name="package" size={12} /></button>
+              <button type="button" aria-label={`Mark ${entry.Name} for removal`} disabled={entry.Protected} title={entry.Protected ? entry.Reason : 'mark for removal'} on:click={() => toggleMark(entry)}>
+                {#if entry.Protected}<Icon name="alarm-clock" size={12} />{:else}<Icon name="layers" size={12} />{/if}
+              </button>
+            </span>
+          {/if}
+          {#if entry.Protected}<span class="folder-lock" title={entry.Reason} aria-label="protected">lock</span>{/if}
+        </div>
+      {/each}
+      {#if !entries.length && !loading}
+        <p class="analyze-state">this folder is empty or unreadable.</p>
       {/if}
-      <button type="button" aria-label="rescan home folder" disabled={loading} on:click={analyzeHome}>
-        {loading ? 'scanning…' : 'rescan'}
-      </button>
     </div>
-  </header>
+    <p class="side-hint">right click: open or mark</p>
+  </aside>
 
-  {#if error}
-    <p class="analysis-error" role="alert">{error}</p>
-  {:else if loading && !report}
-    <p class="analysis-state" role="status">Scanning the home folder…</p>
-  {:else if report}
-    <section class="volume-summary" aria-label="volume summary">
-      <div class="volume-stat">
-        <span>used</span>
-        <strong>{displaySize(report.UsedBytes)}</strong>
-      </div>
-      <div class="volume-stat">
-        <span>available</span>
-        <strong>{displaySize(report.AvailableBytes)}</strong>
-      </div>
-      <div class="volume-stat">
-        <span>volume</span>
-        <strong>{displaySize(report.TotalBytes)}</strong>
-      </div>
-      <div class="volume-strata" role="img" aria-label={`${Math.round(usedPercent)} percent of volume used`}>
-        {#each Array.from({ length: 12 }, (_, index) => index) as segment}
-          <span class="strata-band-${segment}" aria-hidden="true"></span>
+  <div class="analyze-main">
+    {#if error}
+      <p class="analyze-error" role="alert">{error}</p>
+    {/if}
+
+    <div class="analyze-breadcrumb" data-breadcrumb>
+      <button type="button" on:click={goRoot}>home</button>
+      {#each history.slice(1) as crumb, index (crumb.Path)}
+        <span aria-hidden="true">›</span>
+        <button type="button" on:click={() => (history = history.slice(0, index + 2))}>{crumb.Path.split('/').filter(Boolean).at(-1)}</button>
+      {/each}
+      <button type="button" class="up-button" aria-label="go up" disabled={history.length <= 1} on:click={goUp}>↑</button>
+      <span class="breadcrumb-spacer"></span>
+      <button type="button" class="refresh-button" aria-label="refresh folder" on:click={() => load(current.Path)}>
+        {#if loading}<span class="spinner" aria-hidden="true"></span>{:else}⟳{/if}
+      </button>
+      <button type="button" class="cancel-button" aria-label="cancel scan" disabled={!loading} on:click={cancel}>✕</button>
+    </div>
+
+    <div class="distribution" data-distribution>
+      <div class="distribution-bar" role="img" aria-label="folder distribution by size">
+        {#each segments as segment (segment.key)}
+          <button
+            type="button"
+            class="distribution-segment"
+            class:free={segment.kind === 'free'}
+            class:hovered={hovered === segment.key}
+            style={`width: ${segment.width}%; background: ${segment.kind === 'free' ? 'transparent' : segment.color};`}
+            aria-label={`${segment.label}, ${displaySize(segment.size)}`}
+            on:mouseenter={() => (hovered = segment.key)}
+            on:mouseleave={() => (hovered = '')}
+            on:click={() => {
+              const entry = ranked.find((item) => item.Path === segment.key)
+              if (entry) descend(entry.Path)
+            }}
+          ></button>
         {/each}
       </div>
-    </section>
-
-    {#if entries.length && selectedEntry}
-      <div class="analysis-layout" data-analysis-layout>
-        <aside class="analysis-strata" aria-label="largest entries">
-          <header class="strata-heading">
-            <h2>largest strata</h2>
-            <span>{entries.length} shown</span>
-          </header>
-          <div class="strata-list">
-            {#each entries as entry, index (entry.Name)}
-              <button
-                type="button"
-                class="strata-row"
-                class:selected={selectedEntry.Name === entry.Name}
-                aria-pressed={selectedEntry.Name === entry.Name}
-                aria-label={`${entry.Name}, ${displaySize(entry.Size)}`}
-                data-strata-row
-                on:click={() => (selectedName = entry.Name)}
-              >
-                <span class="strata-index">{String(index + 1).padStart(2, '0')}</span>
-                <span class="strata-copy">
-                  <strong>{entry.Name}</strong>
-                  <small>{entry.Kind} · {entry.Files} files</small>
-                </span>
-                <strong class="strata-size">{displaySize(entry.Size)}</strong>
-                <span class="strata-band" aria-label={`${segmentCount(entry.Size)} of 12 size segments`}>
-                  {#each Array.from({ length: 12 }, (_, i) => i) as i}
-                    <i class="strata-segment ${i < segmentCount(entry.Size) ? 'filled' : 'empty'}"></i>
-                  {/each}
-                </span>
-              </button>
-            {/each}
-          </div>
-        </aside>
-
-        <section class="analysis-detail" aria-label="selected entry details" data-analysis-detail>
-          <header class="detail-heading">
-            <div>
-              <span>selected entry</span>
-              <h2>{selectedEntry.Name}</h2>
-              <small>{selectedEntry.Kind} · {selectedEntry.Files} files</small>
-            </div>
-            <strong>{displaySize(selectedEntry.Size)}</strong>
-          </header>
-
-          <div class="detail-facts">
-            <div><span>volume share</span><strong>{entryShare(selectedEntry.Size)}</strong></div>
-            <div><span>scan rank</span><strong>{entries.findIndex((entry) => entry.Name === selectedEntry.Name) + 1} / {report.TotalEntries}</strong></div>
-            <div><span>scan scope</span><strong>read only</strong></div>
-          </div>
-
-          <section class="space-map" aria-label="relative entry sizes">
-            <header>
-              <h3>space strata</h3>
-              <span>relative size by entry</span>
-            </header>
-            <div class="map-grid">
-              {#each entries as entry (entry.Name)}
-                <button
-                  type="button"
-                  class="map-cell"
-                  class:selected={selectedEntry.Name === entry.Name}
-                  style={`grid-column: span ${tileSpan(entry.Size)}; --tile-share: ${Math.max(14, (entry.Size / maxEntrySize) * 52)}%`}
-                  aria-label={`Select ${entry.Name}, ${displaySize(entry.Size)}`}
-                  data-space-cell
-                  on:click={() => (selectedName = entry.Name)}
-                >
-                  <strong>{entry.Name}</strong>
-                  <span>{displaySize(entry.Size)}</span>
-                </button>
-              {/each}
-            </div>
-          </section>
-
-          <footer class="analysis-footnote">
-            <span>{report.ScannedEntries} entries checked</span>
-            <span>{report.Partial ? 'partial result' : 'read-only result'}</span>
-          </footer>
-
-          {#if report.Partial}
-            <p class="scan-warning" role="status">Scan limit reached; listed sizes may be partial.</p>
-          {/if}
-          {#if report.Truncated}
-            <p class="scan-warning" role="status">The list is limited to the largest entries.</p>
-          {/if}
-          {#if report.SkippedMounts > 0}
-            <p class="scan-warning" role="status">{report.SkippedMounts} nested mounts were skipped.</p>
-          {/if}
-        </section>
+      <div class="distribution-legend">
+        <span class="used-line">used {displaySize(total)} / {displaySize(total + (current?.FreeBytes || 0))}</span>
+        {#each segments as segment (segment.key)}
+          <span class="legend-item" class:hovered={hovered === segment.key} on:mouseenter={() => (hovered = segment.key)} on:mouseleave={() => (hovered = '')}>
+            <span class="legend-dot" class:free={segment.kind === 'free'} style={`background: ${segment.kind === 'free' ? 'transparent' : segment.color};`}></span>
+            {segment.label}
+            <code>{displaySize(segment.size)}</code>
+          </span>
+        {/each}
       </div>
-    {:else}
-      <p class="analysis-state">No readable entries were found in the home folder.</p>
-    {/if}
+    </div>
+
+    <div class="treemap" bind:this={mapElement} data-treemap>
+      {#if tiles.length}
+        {#each tiles as tile (tile.key)}
+          <button
+            type="button"
+            class="tile"
+            class:merged={tile.merged}
+            class:marked={tile.entry && selected.has(tile.entry.Path)}
+            class:hovered={hovered === tile.key}
+            style={tileStyle(tile)}
+            data-tile={tile.key}
+            data-tile-size={tile.size}
+            aria-label={`${tile.label}, ${displaySize(tile.size)}, ${share(tile)} percent`}
+            title={`${tile.label} · ${displaySize(tile.size)} · ${share(tile)}%${tile.entry ? ` · ${tile.entry.Files} files` : ''}`}
+            on:mouseenter={() => (hovered = tile.key)}
+            on:mouseleave={() => (hovered = '')}
+            on:click={() => {
+              if (tile.merged) {
+                const next = new Set(expanded)
+                next.add('merged')
+                expanded = next
+              } else if (tile.entry) descend(tile.entry.Path)
+            }}
+            on:keydown={(event) => onMapKey(event, tile)}
+          >
+            {#if tile.entry && tile.entry.Protected}
+              <span class="tile-lock" title={tile.entry.Reason} aria-label="protected lock">lock</span>
+            {:else if tile.merged}
+              <span class="tile-grid" aria-hidden="true">▦</span>
+            {:else}
+              <Icon name="home" size={16} />
+            {/if}
+            {#if (tile.w / 10) * (tile.h / 6.2) > 2.2}
+              <strong style={`font-size: ${tileFont(tile)}px`}>{tile.label}</strong>
+              <code>{displaySize(tile.size)}</code>
+            {/if}
+            {#if tile.entry && selected.has(tile.entry.Path)}
+              <span class="tile-hatch" aria-hidden="true"></span>
+              <span class="tile-check" aria-hidden="true">✓</span>
+            {:else if tile.entry}
+              <span class="tile-mark" role="presentation" on:click|stopPropagation={() => toggleMark(tile.entry)}>mark</span>
+            {/if}
+          </button>
+        {/each}
+      {:else if !loading}
+        <p class="analyze-state">no sized entries in this folder.</p>
+      {/if}
+    </div>
+
+    <footer class="analyze-footer" data-analyze-footer>
+      <span class="live-line">{fileCount.toLocaleString()} files · {displaySize(total)} measured</span>
+      <span class="selection-line">{selected.size} selected · {displaySize(selectedSize)}</span>
+      <button type="button" class="remove-pill" disabled={!selected.size} on:click={requestRemoval}>remove {selected.size}</button>
+    </footer>
+  </div>
+
+  {#if menu}
+    <div class="context-menu" style={`left: ${menu.x}px; top: ${menu.y}px;`} role="menu">
+      <button type="button" role="menuitem" on:click={() => { openInFileManager(menu.entry); menu = null }}>open</button>
+      <button type="button" role="menuitem" disabled={menu.entry.Protected} on:click={() => { toggleMark(menu.entry); menu = null }}>mark for removal</button>
+      <button type="button" role="menuitem" on:click={() => { copyPath(menu.entry); menu = null }}>copy path</button>
+    </div>
+  {/if}
+
+  {#if confirmOpen}
+    <Confirm
+      items={confirmItems}
+      totalSize={displaySize(confirmPreview?.TotalSize || 0)}
+      action={`remove ${displaySize(confirmPreview?.TotalSize || 0)}`}
+      busy={confirmBusy || confirmRunning}
+      error={confirmError}
+      onCancel={() => (confirmOpen = false)}
+      onConfirm={confirmRemoval}
+    />
   {/if}
 </section>
 
 <style>
   .analysis-screen {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-height: 100%;
-    padding-top: 8px;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 16px;
+    height: 100%;
+    min-height: 0;
+    padding: 0 32px 24px;
     font-family: var(--font-ui);
   }
 
-  .analysis-toolbar {
-    min-height: 36px;
-    gap: 16px;
+  .analyze-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 4px;
   }
 
-  .analysis-root,
-  .analysis-actions {
-    gap: 10px;
+  .side-summary {
+    margin: 0;
+    color: var(--ink-text);
+    font: 12px var(--font-num);
+  }
+
+  .side-caption {
+    margin: 16px 0 6px;
     color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
+    font: 12px var(--font-ui);
   }
 
-  .root-mark {
+  .folder-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+
+  .folder-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    border-radius: 10px;
+  }
+
+  .folder-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .folder-main {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) 12px;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .folder-icon {
+    display: inline-flex;
+    color: var(--screen-accent);
+  }
+
+  .folder-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .folder-copy strong {
+    overflow: hidden;
+    color: var(--ink-text);
+    font: 600 14px var(--font-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .folder-copy span {
+    color: var(--ink-text-dim);
+    font: 12px var(--font-num);
+  }
+
+  .folder-chevron {
+    color: var(--ink-text-faint);
+    font-size: 14px;
+  }
+
+  .folder-actions {
+    position: absolute;
+    right: 30px;
+    display: flex;
+    gap: 4px;
+  }
+
+  .folder-actions button {
     display: grid;
     place-items: center;
     width: 24px;
     height: 24px;
     border: 1px solid var(--ink-hairline);
     border-radius: 7px;
-    color: var(--screen-accent);
-    font: 15px var(--font-ui);
-  }
-
-  .read-only-label {
-    padding-left: var(--space-8);
-    border-left: 1px solid var(--ink-hairline);
-    color: var(--screen-accent);
-    text-transform: lowercase;
-  }
-
-  .analysis-actions button {
-    min-height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-pill);
-    background: var(--ink-card);
+    background: rgba(20, 14, 10, 0.9);
     color: var(--ink-text);
     cursor: pointer;
+  }
+
+  .folder-lock {
+    position: absolute;
+    right: 8px;
+    color: var(--ink-text-faint);
+    font: 9px var(--font-num);
+  }
+
+  .side-hint {
+    margin: 8px 0 0;
+    color: var(--ink-text-faint);
     font: 11px var(--font-ui);
   }
 
-  .analysis-actions button:disabled {
-    cursor: wait;
-    opacity: 0.6;
-  }
-
-  .volume-summary {
-    min-height: 74px;
-    gap: 24px;
-    padding: 12px 16px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
-    background: var(--ink-card);
-  }
-
-  .volume-stat {
-    display: grid;
-    gap: 4px;
-    min-width: 100px;
-  }
-
-  .volume-stat span,
-  .strata-heading > span,
-  .strata-copy small,
-  .detail-heading small,
-  .detail-facts span,
-  .space-map > header span,
-  .analysis-footnote,
-  .analysis-state,
-  .scan-warning {
-    color: var(--ink-text-dim);
-    font: 10px var(--font-ui);
-  }
-
-  .volume-stat strong {
-    color: var(--ink-text);
-    font: 15px var(--font-ui);
-    font-weight: 400;
-  }
-
-  .volume-strata {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 2px;
-    height: 18px;
-    margin-top: 8px;
-  }
-
-  .volume-strata .strata-band-0 { opacity: 0; }
-  .volume-strata .strata-band-1 { opacity: 0.1; }
-  .volume-strata .strata-band-2 { opacity: 0.2; }
-  .volume-strata .strata-band-3 { opacity: 0.3; }
-  .volume-strata .strata-band-4 { opacity: 0.4; }
-  .volume-strata .strata-band-5 { opacity: 0.5; }
-  .volume-strata .strata-band-6 { opacity: 0.6; }
-  .volume-strata .strata-band-7 { opacity: 0.7; }
-  .volume-strata .strata-band-8 { opacity: 0.8; }
-  .volume-strata .strata-band-9 { opacity: 0.9; }
-  .volume-strata .strata-band-10 { opacity: 1.0; }
-  .volume-strata .strata-band-11 { opacity: 1.0; }
-
-  .analysis-layout {
-    display: grid;
-    flex: 1 1 auto;
-    grid-template-columns: minmax(280px, 0.38fr) minmax(0, 1fr);
-    gap: 12px;
+  .analyze-main {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
+    gap: 16px;
   }
 
-  .analysis-strata,
-  .analysis-detail {
-    min-width: 0;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
-    background: var(--ink-card);
-  }
-
-  .analysis-strata {
-    overflow: hidden;
-    padding: 12px;
-  }
-
-  .strata-heading {
-    min-height: 28px;
-    margin-bottom: 8px;
-  }
-
-  .strata-heading h2,
-  .detail-heading h2,
-  .space-map h3 {
-    margin: 0;
-    color: var(--ink-text);
-    font-size: 13px;
-    font-weight: 500;
-  }
-
-  .strata-list {
-    display: grid;
-    gap: 6px;
-  }
-
-  .strata-row {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) auto;
+  .analyze-breadcrumb {
+    display: flex;
     align-items: center;
-    gap: 4px 8px;
-    min-height: 60px;
-    padding: 8px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-row-hover);
+    gap: 6px;
+    min-height: 32px;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-ui);
+  }
+
+  .analyze-breadcrumb button {
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 6px;
     background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .analyze-breadcrumb button:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink-text);
+  }
+
+  .analyze-breadcrumb .up-button:disabled {
+    opacity: 0.4;
+  }
+
+  .breadcrumb-spacer {
+    flex: 1;
+  }
+
+  .refresh-button,
+  .cancel-button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 50%;
+    background: var(--ink-card);
     color: var(--ink-text);
     cursor: pointer;
-    text-align: left;
-    transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
   }
 
-  .strata-row:hover,
-  .strata-row.selected {
-    border-color: var(--ink-hairline);
-    background: var(--ink-card-raised);
+  .cancel-button {
+    border-radius: 10px;
   }
 
-  .strata-index {
-    color: var(--screen-accent);
-    font: 10px var(--font-ui);
+  .cancel-button:disabled {
+    opacity: 0.4;
   }
 
-  .strata-copy {
-    display: grid;
-    gap: 3px;
-    min-width: 0;
+  .spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
   }
 
-  .strata-copy strong,
-  .strata-size {
-    overflow: hidden;
-    color: var(--ink-text);
-    font: 11px var(--font-ui);
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  @keyframes spin {
+    to { transform: rotate(360deg); }
   }
 
-  .strata-copy small {
-    font-size: 9px;
-  }
-
-  .strata-size {
-    color: var(--ink-text-dim);
-    font-size: 10px;
-  }
-
-  .space-map {
-    display: grid;
-    gap: 12px;
-  }
-
-  .space-map > header {
-    min-height: 24px;
-  }
-
-  .space-map h3 {
-    font-size: 11px;
-  }
-
-  .map-grid {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-auto-rows: 72px;
+  .distribution {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
   }
 
-  .map-cell {
-    display: grid;
-    align-content: space-between;
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-row-hover);
-    background: color-mix(in srgb, var(--screen-accent) 18%, var(--ink-card));
-    color: var(--ink-text);
+  .distribution-bar {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    height: 12px;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .distribution-segment {
+    height: 100%;
+    padding: 0;
+    border: 0;
     cursor: pointer;
+    opacity: 0.9;
+    transition: opacity 120ms var(--easing);
+  }
+
+  .distribution-segment.free {
+    border: 1px solid var(--ink-hairline);
+    border-radius: 2px;
+  }
+
+  .distribution-segment.hovered {
+    opacity: 1;
+    outline: 1px solid var(--ink-text);
+  }
+
+  .distribution-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-ui);
+  }
+
+  .used-line {
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: default;
+  }
+
+  .legend-item.hovered {
+    color: var(--ink-text);
+  }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+
+  .legend-dot.free {
+    border: 1px solid var(--ink-hairline);
+  }
+
+  .legend-item code {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
+  }
+
+  .treemap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 320px;
+    margin-bottom: 0;
+    overflow: hidden;
+  }
+
+  .tile {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px;
+    border: 0;
+    border-radius: 14px;
+    color: #1A120B;
+    cursor: pointer;
+    overflow: hidden;
+    text-align: center;
+    transition: left 300ms var(--easing), top 300ms var(--easing), width 300ms var(--easing), height 300ms var(--easing), filter 120ms var(--easing);
+  }
+
+  .tile:hover,
+  .tile.hovered {
+    filter: brightness(1.08);
+  }
+
+  .tile strong {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .tile code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: rgba(26, 18, 11, 0.78);
+    font: 12px var(--font-num);
+  }
+
+  .tile svg {
+    flex: 0 0 auto;
+  }
+
+  .tile-grid {
+    font-size: 14px;
+  }
+
+  .tile-lock {
+    font: 9px var(--font-num);
+    text-transform: uppercase;
+  }
+
+  .tile-mark {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: rgba(26, 18, 11, 0.14);
+    font: 9px var(--font-ui);
+    opacity: 0;
+  }
+
+  .tile:hover .tile-mark {
+    opacity: 1;
+  }
+
+  .tile-hatch {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(45deg, rgba(26, 18, 11, 0.16) 0 6px, transparent 6px 12px);
+  }
+
+  .tile-check {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #1A120B;
+    color: #F2F0EB;
+    font-size: 11px;
+  }
+
+  .analyze-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 56px;
+    padding: 10px 16px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 14px;
+    background: rgba(20, 14, 10, 0.9);
+  }
+
+  .live-line {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
+  }
+
+  .selection-line {
+    margin-left: auto;
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+  }
+
+  .remove-pill {
+    min-width: 100px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--pill-white);
+    color: var(--pill-text);
+    cursor: pointer;
+    font: 600 12px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .remove-pill:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .context-menu {
+    position: fixed;
+    z-index: 20;
+    min-width: 150px;
+    padding: 4px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: #221812;
+  }
+
+  .context-menu button {
+    display: block;
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 12px var(--font-ui);
     text-align: left;
   }
 
-  .map-cell.selected {
-    border-color: var(--screen-accent);
-  }
-
-  .map-cell strong {
-    overflow: hidden;
-    font: 11px var(--font-ui);
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .map-cell span {
-    color: var(--ink-text-dim);
-    font: 9px var(--font-ui);
-  }
-
-  .analysis-footnote {
-    gap: 12px;
-    margin-top: auto;
-    padding-top: 12px;
-    border-top: 1px solid var(--ink-hairline);
-  }
-
-  .analysis-error,
-  .analysis-state,
-  .scan-warning {
-    padding: 16px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
-    background: var(--ink-card);
-  }
-
-  .analysis-error {
-    border-color: var(--tier-risk);
+  .context-menu button:hover {
+    background: rgba(255, 255, 255, 0.07);
     color: var(--ink-text);
   }
 
-  .scan-warning {
-    margin: 0;
-    border-color: var(--tier-review);
+  .context-menu button:disabled {
+    opacity: 0.4;
   }
 
-  .strata-segment {
-    display: block;
-    width: 4px;
-    height: 14px;
-    border-radius: 2px;
-    background: var(--ink-card-raised);
-    margin: 1px 0;
-  }
-
-  .strata-segment.filled {
-    background: var(--screen-accent);
-  }
-
-  .strata-segment.empty {
-    opacity: 0.3;
-  }
-
-  @media (max-width: 980px) {
-    .analysis-layout {
-      grid-template-columns: minmax(240px, 0.42fr) minmax(0, 1fr);
-    }
-
-    .volume-summary {
-      gap: 12px;
-    }
+  .analyze-error,
+  .analyze-state {
+    padding: 12px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    color: var(--ink-text-dim);
+    font: 12px var(--font-ui);
   }
 </style>

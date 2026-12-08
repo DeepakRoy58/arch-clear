@@ -1,0 +1,69 @@
+package api
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestAnalyzeFolderMeasuresChildren(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "big"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "small"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "big", "a"), make([]byte, 400), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "big", "b"), make([]byte, 200), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "small", "c"), make([]byte, 100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "x"), make([]byte, 5000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := NewService(nil).AnalyzeFolder(root)
+	if err != nil {
+		t.Fatalf("AnalyzeFolder: %v", err)
+	}
+	if len(report.Entries) != 2 {
+		t.Fatalf("entries = %+v, want 2 without the symlink", report.Entries)
+	}
+	if report.Entries[0].Name != "big" || report.Entries[0].Size != 600 || report.Entries[0].Files != 2 {
+		t.Fatalf("first entry = %+v", report.Entries[0])
+	}
+	if report.Total != 700 {
+		t.Fatalf("total = %d, want 700", report.Total)
+	}
+	if report.FreeBytes <= 0 {
+		t.Fatalf("free bytes = %d", report.FreeBytes)
+	}
+}
+
+func TestAnalyzeFolderRejectsSymlinkAndRelativePaths(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(nil)
+	if _, err := service.AnalyzeFolder(link); err == nil {
+		t.Fatal("AnalyzeFolder accepted a symlink")
+	}
+	if _, err := service.AnalyzeFolder("relative/path"); err == nil {
+		t.Fatal("AnalyzeFolder accepted a relative path")
+	}
+}
