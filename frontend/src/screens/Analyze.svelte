@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { displaySize } from '../displaySize'
   import Icon from '../icons/Icon.svelte'
   import Confirm from '../parts/Confirm.svelte'
@@ -27,6 +27,15 @@
   let mapSize = { w: 1000, h: 620 }
   let dustOpen = false
   let mapObserver
+  let places = null
+  let placesOpen = false
+  let pathField = false
+  let pathInput = ''
+  let pathError = ''
+  let pathFieldInput
+  let placeName = 'home'
+  let saveTimer = null
+  let unreadable = 0
 
   $: current = history[history.length - 1] || null
   $: entries = current?.Entries || []
@@ -40,6 +49,8 @@
   $: segments = buildSegments(tiles)
   $: diskUsed = current ? Math.max(0, (current.VolumeTotal || 0) - (current.FreeBytes || 0)) : 0
   $: homePath = history[0]?.Path || ''
+  $: pathParts = buildParts(current?.Path || '')
+  $: unreadable = current?.Unreadable || 0
   $: dustTile = tiles.find((tile) => tile.dust)
   $: dustList = dustTile ? [...(dustTile.entries || [])].sort((a, b) => b.Size - a.Size) : []
   $: selectedSize = entries.filter((entry) => selected.has(entry.Path)).reduce((sum, entry) => sum + entry.Size, 0)
@@ -52,7 +63,7 @@
   function buildMapItems(major, dust, totalSize) {
     const items = major.map((entry, index) => ({
       key: entry.Path,
-      label: entry.Name,
+      label: entry.Mount ? 'mount' : entry.Name,
       size: entry.Size,
       weight: Math.max(entry.Size, totalSize * 0.03),
       color: colorFor(index),
@@ -228,11 +239,11 @@
     return total > 0 ? ((tile.size / total) * 100).toFixed(1) : '0.0'
   }
 
-  async function load(path) {
+  async function load(path, quiet = false) {
     const cached = sessionCache.get(path)
     if (cached && Date.now() - cached.at < SESSION_TTL) {
       pushReport(cached.report)
-      return
+      return true
     }
     loading = true
     error = ''
@@ -240,12 +251,14 @@
     try {
       if (!service?.AnalyzeFolder) throw new Error('the disk analysis service is unavailable')
       const report = await service.AnalyzeFolder(path)
-      if (id !== requestID) return
+      if (id !== requestID) return false
       sessionCache.set(path, { report, at: Date.now() })
       pushReport(report)
       if (cached) load(path)
+      return true
     } catch (cause) {
-      if (id === requestID) error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+      if (id === requestID && !quiet) error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+      return false
     } finally {
       if (id === requestID) loading = false
     }
@@ -259,6 +272,49 @@
     expanded = new Set()
     menu = null
     dustOpen = false
+    placeName = report.Path === '/' ? 'filesystem' : report.Path.split('/').filter(Boolean).at(-1) || 'home'
+    persistPlace(report.Path)
+  }
+
+  function persistPlace(path) {
+    if (!service?.SaveSettings) return
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(async () => {
+      try {
+        const saved = await service.Settings()
+        await service.SaveSettings({ ...saved, LastPath: path, LastPlace: path === '/' ? 'filesystem' : path.split('/').filter(Boolean).at(-1) || 'home' })
+      } catch {
+        // a failed preference save never blocks navigation
+      }
+    }, 400)
+  }
+
+  function buildParts(path) {
+    const parts = []
+    let acc = ''
+    for (const name of path.split('/').filter(Boolean)) {
+      acc += `/${name}`
+      parts.push({ name, path: acc })
+    }
+    return parts
+  }
+
+  async function goToPath(path) {
+    if (!path) return
+    pathError = ''
+    const ok = await load(path, true)
+    if (!ok) pathError = 'no such folder'
+    else {
+      pathError = ''
+      pathField = false
+    }
+  }
+
+  function openPathField() {
+    pathField = true
+    pathInput = current?.Path || ''
+    pathError = ''
+    tick().then(() => pathFieldInput?.focus())
   }
 
   function goUp() {
@@ -285,7 +341,7 @@
   }
 
   function toggleMark(entry) {
-    if (!entry || entry.Protected) return
+    if (!entry || !entry.CanMark) return
     const next = new Set(selected)
     if (next.has(entry.Path)) next.delete(entry.Path)
     else next.add(entry.Path)
@@ -318,6 +374,20 @@
   }
 
   function onKeydown(event) {
+    if (event.key === 'l' && event.ctrlKey) {
+      event.preventDefault()
+      openPathField()
+      return
+    }
+    if (event.key === 'Escape' && pathField) {
+      pathField = false
+      pathError = ''
+      return
+    }
+    if (event.key === 'Escape' && placesOpen) {
+      placesOpen = false
+      return
+    }
     if (['input', 'textarea'].includes(document.activeElement?.tagName?.toLowerCase())) return
     if (event.key === 'Backspace' || (event.altKey && event.key === 'ArrowLeft')) {
       event.preventDefault()
@@ -375,10 +445,17 @@
     }
   }
 
-  onMount(() => {
+  onMount(async () => {
     window.addEventListener('keydown', onKeydown)
     window.addEventListener('click', closeMenu)
-    load('')
+    try {
+      const saved = await service?.Settings?.()
+      if (saved?.LastPath) await load(saved.LastPath, true)
+      else await load('')
+      places = (await service?.Places?.()) || null
+    } catch {
+      await load('')
+    }
     if (typeof ResizeObserver !== 'undefined' && mapElement) {
       mapObserver = new ResizeObserver(measureMap)
       mapObserver.observe(mapElement)
@@ -398,6 +475,7 @@
     window.removeEventListener('click', closeMenu)
     window.removeEventListener('resize', measureMap)
     mapObserver?.disconnect()
+    if (saveTimer) clearTimeout(saveTimer)
   })
 </script>
 
@@ -409,22 +487,25 @@
       {#each entries as entry (entry.Path)}
         <div class="folder-row" data-folder-row on:mouseenter={() => (hovered = entry.Path)} on:mouseleave={() => (hovered = '')} on:contextmenu={(event) => openMenu(event, entry)}>
           <button type="button" class="folder-main" on:click={() => descend(entry.Path)}>
-            <span class="folder-icon" aria-hidden="true" data-folder-icon={iconFor(entry)}><Icon name={iconFor(entry)} size={18} /></span>
+            <span class="folder-icon" aria-hidden="true" data-folder-icon={entry.Mount ? 'drive' : entry.NoAccess ? 'lock' : iconFor(entry)}>
+              <Icon name={entry.Mount ? 'drive' : entry.NoAccess ? 'lock' : iconFor(entry)} size={18} />
+            </span>
             <span class="folder-copy">
               <strong>{entry.Name}</strong>
-              <span>{displaySize(entry.Size)}</span>
+              <span>{entry.NoAccess ? '?' : entry.Mount ? 'mount' : displaySize(entry.Size)}</span>
             </span>
             <span class="folder-chevron" aria-hidden="true">›</span>
           </button>
           {#if hovered === entry.Path}
             <span class="folder-actions">
               <button type="button" aria-label={`Open ${entry.Name} in file manager`} on:click={() => openInFileManager(entry)}><Icon name="package" size={12} /></button>
-              <button type="button" aria-label={`Mark ${entry.Name} for removal`} disabled={entry.Protected} title={entry.Protected ? entry.Reason : 'mark for removal'} on:click={() => toggleMark(entry)}>
-                {#if entry.Protected}<Icon name="alarm-clock" size={12} />{:else}<Icon name="layers" size={12} />{/if}
+              <button type="button" aria-label={`Mark ${entry.Name} for removal`} disabled={!entry.CanMark} title={entry.CanMark ? 'mark for removal' : entry.MarkReason} on:click={() => toggleMark(entry)}>
+                {#if entry.CanMark}<Icon name="layers" size={12} />{:else}<Icon name="lock" size={12} />{/if}
               </button>
             </span>
           {/if}
-          {#if entry.Protected}<span class="folder-lock" title={entry.Reason} aria-label="protected">lock</span>{/if}
+          {#if !entry.CanMark}<span class="folder-lock" title={entry.MarkReason} aria-label={entry.MarkReason}>lock</span>{/if}
+          {#if entry.NoAccess}<span class="folder-lock" title="no access" aria-label="no access">?</span>{/if}
         </div>
       {/each}
       {#if !entries.length && !loading}
@@ -440,11 +521,31 @@
     {/if}
 
     <div class="analyze-breadcrumb" data-breadcrumb>
-      <button type="button" on:click={goRoot}>home</button>
-      {#each history.slice(1) as crumb, index (crumb.Path)}
-        <span aria-hidden="true">›</span>
-        <button type="button" on:click={() => (history = history.slice(0, index + 2))}>{crumb.Path.split('/').filter(Boolean).at(-1)}</button>
-      {/each}
+      <button type="button" class="places-button" aria-haspopup="dialog" aria-expanded={placesOpen} on:click={() => (placesOpen = !placesOpen)}>
+        <Icon name="home" size={12} />
+        {placeName}
+        <span aria-hidden="true">⌄</span>
+      </button>
+      {#if pathField}
+        <input
+          class="path-field"
+          bind:this={pathFieldInput}
+          bind:value={pathInput}
+          aria-label="path"
+          spellcheck="false"
+          on:keydown={(event) => {
+            if (event.key === 'Enter') goToPath(pathInput)
+            if (event.key === 'Escape') { pathField = false; pathError = '' }
+          }}
+        />
+        {#if pathError}<span class="path-error" role="alert">{pathError}</span>{/if}
+      {:else}
+        <button type="button" class="crumb" on:click={() => goToPath('/')}>/</button>
+        {#each pathParts as part (part.path)}
+          <span aria-hidden="true">›</span>
+          <button type="button" class="crumb" on:click={() => goToPath(part.path)}>{part.name}</button>
+        {/each}
+      {/if}
       <button type="button" class="up-button" aria-label="go up" disabled={history.length <= 1} title={history.length <= 1 ? 'already at the top folder' : 'go up one folder'} on:click={goUp}>↑</button>
       <span class="breadcrumb-spacer"></span>
       <span class="disk-meter" title="disk usage of this volume">
@@ -456,6 +557,30 @@
       </button>
       <button type="button" class="cancel-button" aria-label="cancel scan" disabled={!loading} title={loading ? 'cancel this scan' : 'nothing is scanning'} on:click={cancel}>✕</button>
     </div>
+
+    {#if placesOpen && places}
+      <div class="places-popover" role="dialog" aria-label="places" data-places-popover>
+        {#each [{ title: 'places', rows: places.Places }, { title: 'folders', rows: places.Folders }, { title: 'drives', rows: places.Drives }, { title: 'system folders', rows: places.System }] as group (group.title)}
+          {#if group.rows?.length}
+            <p class="places-group">{group.title}</p>
+            {#each group.rows as place (place.Path)}
+              <button type="button" class="places-row" on:click={() => { placesOpen = false; goToPath(place.Path) }} on:keydown={(event) => {
+                if (event.key === 'ArrowDown') { event.preventDefault(); event.currentTarget.nextElementSibling?.focus() }
+                if (event.key === 'ArrowUp') { event.preventDefault(); event.currentTarget.previousElementSibling?.focus() }
+                if (event.key === 'Enter') { placesOpen = false; goToPath(place.Path) }
+              }}>
+                <Icon name={place.Kind === 'drive' ? 'drive' : place.Kind === 'system' ? 'lock' : 'folder'} size={13} />
+                <span class="places-label">{place.Label}</span>
+                {#if place.Kind === 'drive' && place.Total}
+                  <span class="drive-mini" aria-hidden="true"><span style={`width: ${Math.min(100, (place.Used / place.Total) * 100)}%`}></span></span>
+                  <code>{displaySize(place.Used)} / {displaySize(place.Total)}</code>
+                {/if}
+              </button>
+            {/each}
+          {/if}
+        {/each}
+      </div>
+    {/if}
 
     <div class="distribution" data-distribution>
       <div class="distribution-bar" role="img" aria-label="folder distribution by size">
@@ -532,7 +657,7 @@
             {:else if tile.dust}
               <span class="tile-grid" aria-hidden="true">▦</span>
             {:else if tile.entry}
-              <Icon name={iconFor(tile.entry)} size={16} />
+              <Icon name={tile.entry.Mount ? 'drive' : tile.entry.NoAccess ? 'lock' : iconFor(tile.entry)} size={16} />
             {/if}
             {#if (tile.w / 10) * (tile.h / 6.2) > 2.2}
               <strong style={`font-size: ${tileFont(tile)}px`}>{tile.label}</strong>
@@ -551,7 +676,7 @@
       {/if}
     </div>
 
-    <p class="live-line">{fileCount.toLocaleString()} files · {displaySize(total)} measured</p>
+    <p class="live-line">{fileCount.toLocaleString()} files · {displaySize(total)} measured{#if unreadable} · {unreadable} folders not readable{/if}</p>
 
     {#if selected.size}
       <footer class="analyze-footer" data-analyze-footer>
@@ -741,6 +866,128 @@
 
   .analyze-breadcrumb .up-button:disabled {
     opacity: 0.4;
+  }
+
+  .places-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: var(--ink-card);
+    color: var(--ink-text);
+    cursor: pointer;
+    font: 12px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .crumb {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .path-field {
+    flex: 1;
+    max-width: 620px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink-text);
+    font: 12px var(--font-ui);
+    outline: none;
+  }
+
+  .path-field:focus {
+    border-color: var(--screen-accent);
+  }
+
+  .path-error {
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: rgba(229, 83, 75, 0.16);
+    color: var(--tier-risk);
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .places-popover {
+    position: absolute;
+    top: 74px;
+    left: 32px;
+    z-index: 10;
+    width: 320px;
+    max-height: 60vh;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 12px;
+    background: #141516;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+
+  .places-group {
+    margin: 8px 8px 4px;
+    color: var(--ink-text-faint);
+    font: 10px var(--font-ui);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .places-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 12px var(--font-ui);
+    text-align: left;
+  }
+
+  .places-row:hover,
+  .places-row:focus-visible {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--ink-text);
+    outline: none;
+  }
+
+  .places-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .places-row code {
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .drive-mini {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+
+  .drive-mini > span {
+    display: block;
+    height: 100%;
+    background: var(--screen-accent);
   }
 
   .breadcrumb-spacer {

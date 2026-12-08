@@ -193,6 +193,15 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        Places: async () => ({
+          Places: [
+            { Path: '/fixture/root', Label: 'home', Kind: 'place' },
+            { Path: '/', Label: 'filesystem', Kind: 'place' }
+          ],
+          Folders: [{ Path: '/fixture/root/Downloads', Label: 'downloads', Kind: 'folder' }],
+          Drives: [{ Path: '/', Label: 'root · /', Kind: 'drive', Used: 100, Total: 400 }],
+          System: [{ Path: '/usr', Label: '/usr', Kind: 'system' }]
+        }),
         Settings: async () => state.settings,
         SaveSettings: async (next) => {
           state.settings = next
@@ -500,6 +509,20 @@ try {
   assert.equal(await page.locator('[data-tile]').count(), 2, 'dust fixture must render the big tile and the dust tile')
   assert.equal(await page.locator('.distribution-segment').count(), 2, 'dust fixture bar must have two segments')
   assert.equal(await page.locator('[data-sandbox-chip]').count(), 1, 'sandbox chip must show when ARCH_CLEAR_HOME is active')
+  await page.locator('.up-button').click()
+  await page.waitForSelector('[data-folder-row]:has-text(".cache")')
+
+  await page.locator('.places-button').click()
+  await page.waitForSelector('[data-places-popover]')
+  const placesText = (await page.locator('[data-places-popover]').innerText()).toLowerCase()
+  assert.ok(placesText.includes('home') && placesText.includes('filesystem'), 'places popover must list home and filesystem')
+  assert.equal(await page.locator('.places-row').count(), 5, 'places popover must group every place row')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+l')
+  await page.waitForSelector('.path-field')
+  await page.locator('.path-field').fill('/fixture/dust')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('[data-folder-row]:has-text("big.bin")')
   await page.locator('.up-button').click()
   await page.waitForSelector('[data-folder-row]:has-text(".cache")')
   await page.locator('[data-folder-row] .folder-main').first().click()
