@@ -40,6 +40,23 @@ type FolderReport struct {
 	Unreadable int
 }
 
+// CancelAnalyze asks a running AnalyzeFolder walk to stop at the next entry.
+func (s *Service) CancelAnalyze() {
+	s.analyzeStop.Store(true)
+}
+
+// FolderMtime returns the modification time of a folder for change polling.
+func (s *Service) FolderMtime(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, fmt.Errorf("stat folder: %w", err)
+	}
+	if !info.IsDir() {
+		return 0, errors.New("path is not a folder")
+	}
+	return info.ModTime().UnixNano(), nil
+}
+
 // AnalyzeFolder measures one folder level. An empty path means the home folder.
 func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 	if strings.TrimSpace(path) == "" {
@@ -60,6 +77,8 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 		return FolderReport{}, errors.New("folder is not a real directory")
 	}
 
+	s.analyzeStop.Store(false)
+	stopped := func() bool { return s.analyzeStop.Load() }
 	report := FolderReport{Path: path, Entries: []FolderEntry{}}
 	rootStat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
@@ -100,7 +119,7 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 			if stat, ok := childInfo.Sys().(*syscall.Stat_t); ok && uint64(stat.Dev) != rootDevice {
 				entry.Mount = true
 			} else {
-				entry.Size, entry.Files = measure(childPath, rootDevice)
+				entry.Size, entry.Files = measure(childPath, rootDevice, stopped)
 			}
 			if handle, openErr := os.Open(childPath); openErr != nil {
 				entry.NoAccess = true
@@ -109,7 +128,7 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 				handle.Close()
 			}
 		} else {
-			entry.Size, entry.Files = measure(childPath, rootDevice)
+			entry.Size, entry.Files = measure(childPath, rootDevice, stopped)
 		}
 		if guard.IsProtected(childPath) {
 			entry.Protected = true
@@ -171,9 +190,12 @@ func filesystemSpace(path string) (int64, int64, error) {
 }
 
 // measure sums one entry recursively, never following symlinks or crossing mounts.
-func measure(path string, rootDevice uint64) (int64, int64) {
+func measure(path string, rootDevice uint64, stopped func() bool) (int64, int64) {
 	var size, files int64
 	filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
+		if stopped != nil && stopped() {
+			return filepath.SkipAll
+		}
 		if walkErr != nil {
 			if entry != nil && entry.IsDir() {
 				return filepath.SkipDir

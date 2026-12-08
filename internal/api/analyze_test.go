@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -78,5 +79,41 @@ func TestAnalyzeFolderWithoutSandboxUsesRealHome(t *testing.T) {
 	}
 	if report.Path != home {
 		t.Fatalf("root = %q, want the real home %q", report.Path, home)
+	}
+}
+
+func TestMeasureStopsWhenCancelled(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a"), make([]byte, 100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var info os.FileInfo
+	info, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := uint64(info.Sys().(*syscall.Stat_t).Dev)
+	size, files := measure(root, device, func() bool { return true })
+	if size != 0 || files != 0 {
+		t.Fatalf("cancelled measure = %d bytes, %d files, want 0", size, files)
+	}
+}
+
+func TestFolderMtimeChanges(t *testing.T) {
+	root := t.TempDir()
+	service := NewService(nil)
+	before, err := service.FolderMtime(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "new"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := service.FolderMtime(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after <= before {
+		t.Fatalf("mtime did not change: %d then %d", before, after)
 	}
 }

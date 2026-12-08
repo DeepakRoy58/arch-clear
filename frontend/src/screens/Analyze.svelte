@@ -36,6 +36,8 @@
   let placeName = 'home'
   let saveTimer = null
   let unreadable = 0
+  let pollTimer = 0
+  let currentMtime = 0
 
   $: current = history[history.length - 1] || null
   $: entries = current?.Entries || []
@@ -272,6 +274,7 @@
     expanded = new Set()
     menu = null
     dustOpen = false
+    currentMtime = 0
     placeName = report.Path === '/' ? 'filesystem' : report.Path.split('/').filter(Boolean).at(-1) || 'home'
     persistPlace(report.Path)
   }
@@ -338,6 +341,21 @@
   function cancel() {
     requestID += 1
     loading = false
+    service?.CancelAnalyze?.()
+  }
+
+  async function pollMtime() {
+    if (!current || loading || pathField || placesOpen || document.visibilityState !== 'visible') return
+    try {
+      const mtime = await service.FolderMtime(current.Path)
+      if (currentMtime && mtime !== currentMtime) {
+        sessionCache.delete(current.Path)
+        await load(current.Path)
+      }
+      currentMtime = mtime
+    } catch {
+      // a folder that vanished is handled by the next navigation
+    }
   }
 
   function toggleMark(entry) {
@@ -462,6 +480,7 @@
     }
     requestAnimationFrame(measureMap)
     window.addEventListener('resize', measureMap)
+    pollTimer = setInterval(pollMtime, 3000)
   })
 
   function measureMap() {
@@ -476,6 +495,7 @@
     window.removeEventListener('resize', measureMap)
     mapObserver?.disconnect()
     if (saveTimer) clearTimeout(saveTimer)
+    clearInterval(pollTimer)
   })
 </script>
 
