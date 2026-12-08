@@ -103,7 +103,7 @@ const analysis = {
 
 function stubService(config) {
   const { cleanRows, apps, packages = [], analysis, fail } = config
-  const state = { removed: false, cleanupCall: null }
+  const state = { removed: false, cleanupCall: null, packageCall: null, uninstalled: new Set() }
   window.__state = state
   window.runtime = {
     EventsOn: (name, callback) => {
@@ -141,7 +141,27 @@ function stubService(config) {
           }))
           return { PlanHash: 'fixture-plan-hash', Finished: true, Steps: steps }
         },
-        Applications: async () => apps,
+        Applications: async () => apps.filter((app) => !state.uninstalled.has(app.Package)),
+        PreviewPackageRemoval: async (names) => ({
+          Packages: names.map((name) => ({ Name: name, Size: 1024 })),
+          TotalSize: names.length * 1024,
+          PlanHash: 'package-plan-hash'
+        }),
+        ExecutePackageRemoval: async (names, planHash) => {
+          state.packageCall = { names, planHash }
+          if (fail) throw new Error('pkexec was dismissed')
+          for (const name of names) state.uninstalled.add(name)
+          return {
+            PlanHash: 'package-plan-hash',
+            Finished: true,
+            Steps: names.map((name, index) => ({
+              Index: index + 1,
+              Total: names.length,
+              Status: 'removed',
+              Message: name
+            }))
+          }
+        },
         Packages: async () => packages,
         SystemStatus: async () => {
           throw new Error('status fixture is not used')
@@ -233,9 +253,20 @@ try {
   assert.equal(await page.locator('.mini-app-icon').count(), 1)
   await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
 
-  await page.locator('.clear-selection').click()
+  await page.locator('.remove-pill').click()
+  await page.waitForSelector('.confirm-dialog')
+  assert.equal(await page.locator('.confirm-dialog h2').innerText(), 'remove these items?')
+  assert.equal(await page.locator('[data-confirm-list] code').first().innerText(), 'firefox')
+  assert.equal(await page.locator('.confirm-action').innerText(), 'remove 1 packages')
+  await page.locator('.confirm-action').click()
+  await page.waitForFunction(() => document.querySelectorAll('[data-app-row]').length === 1)
   assert.equal(await page.locator('.apps-count').innerText(), '0 apps · 0 b')
+  assert.equal(await page.locator('.apps-notice').innerText(), 'removed 1 package')
   assert.equal(await page.locator('.remove-pill').isDisabled(), true)
+  const packageCall = await page.evaluate(() => window.__state.packageCall)
+  assert.deepEqual(packageCall.names, ['firefox'])
+  assert.equal(packageCall.planHash, 'package-plan-hash')
+  const appsRowsAfterRemoval = await page.locator('[data-app-row]').count()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
   try {
@@ -277,7 +308,8 @@ try {
     tabs: await page.locator('.nav-tab').allTextContents(),
     cleanRowsAfterRemoval: await page.locator('[data-clean-row]').count(),
     cleanupCall,
-    appsRows: await page.locator('[data-app-row]').count(),
+    appsRows: appsRowsAfterRemoval,
+    packageCall,
     iconSize: [iconBox.width, iconBox.height],
     checkboxSize: [checkboxBox.width, checkboxBox.height],
     footerText: appsFooterText,
