@@ -275,8 +275,8 @@
     {#if notice}
       <span class="apps-notice" role="status">{notice}</span>
     {/if}
-    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size}>clear selection</button>
-    <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size}>remove {selectedIds.size}</button>
+    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size} title={selectedIds.size ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
+    <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
   </footer>
 
   {#if removalOpen}
