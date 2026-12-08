@@ -182,7 +182,7 @@ func applicationFromEntry(path string, root desktopRoot, values map[string]strin
 		Source:      root.source,
 		DesktopFile: path,
 		Exec:        execLine,
-		Icon:        strings.TrimSpace(values["Icon"]),
+		Icon:        resolveIcon(values["Icon"]),
 		Categories:  categories,
 		Startup:     root.startup,
 	}, true
