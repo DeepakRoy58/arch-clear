@@ -153,14 +153,6 @@
   </main>
 {:else}
   <div class="app-window" data-screen={activeTab}>
-    <div class="screen-tints" aria-hidden="true">
-      <div class="screen-tint clean" class:active={activeTab === 'clean'}></div>
-      <div class="screen-tint apps" class:active={activeTab === 'apps'}></div>
-      <div class="screen-tint status" class:active={activeTab === 'status'}></div>
-      <div class="screen-tint analyze" class:active={activeTab === 'analyze'}></div>
-      <div class="screen-tint packages" class:active={activeTab === 'packages'}></div>
-      <div class="screen-tint utility" class:active={activeTab === 'history' || activeTab === 'settings'}></div>
-    </div>
     <header class="top-chrome">
       <NavPill {activeTab} tabs={primaryTabs} onSelect={(tab) => {
         if (primaryTabs.includes(tab)) activeTab = tab
@@ -245,7 +237,7 @@
 
   :global(body) {
     margin: 0;
-    background: var(--tint-clean-bottom);
+    background: #070708;
     color: var(--ink-text);
     font-family: var(--font-ui);
   }
@@ -428,7 +420,11 @@
     height: 100vh;
     min-height: 600px;
     overflow: hidden;
-    background: var(--tint-clean-bottom);
+    border-radius: var(--radius-window);
+    background:
+      radial-gradient(900px 520px at 50% -140px, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 70%),
+      radial-gradient(640px 420px at 100% 100%, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 70%),
+      linear-gradient(180deg, #0E0F11 0%, #08090A 40%, #070708 100%);
     color: var(--ink-text);
   }
 
@@ -455,31 +451,6 @@
   .app-window[data-screen='history'],
   .app-window[data-screen='settings'] {
     --screen-accent: var(--tint-history-settings-accent);
-  }
-
-  .screen-tints,
-  .screen-tint {
-    position: absolute;
-    inset: 0;
-  }
-
-  .screen-tints {
-    z-index: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .screen-tint {
-    background:
-      radial-gradient(ellipse at 50% -14%, var(--screen-glow) 0%, transparent 58%),
-      radial-gradient(ellipse at 92% 18%, rgba(255, 255, 255, 0.025) 0%, transparent 34%),
-      linear-gradient(160deg, var(--screen-background-top), var(--screen-background-bottom) 74%);
-    opacity: 0;
-    transition: opacity var(--motion-tint-crossfade) var(--easing);
-  }
-
-  .screen-tint.active {
-    opacity: 1;
   }
 
   .build-stamp {

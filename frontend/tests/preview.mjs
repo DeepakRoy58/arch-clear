@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
@@ -619,7 +619,7 @@ try {
       return value
     }
     const unitBaselineDelta = Math.abs(baselineOf(unit) - baselineOf(number))
-    const tint = getComputedStyle(document.querySelector('.screen-tint.status')).backgroundImage
+    const tint = getComputedStyle(document.querySelector('.app-window')).backgroundImage
     return {
       rowCount: rows.length,
       uniqueNames: new Set(names).size === names.length,
@@ -634,7 +634,7 @@ try {
       valueColor: getComputedStyle(value).color,
       unitBaselineDelta: Number(unitBaselineDelta.toFixed(2)),
       unitFontSize: getComputedStyle(unit).fontSize,
-      olive: tint.includes('rgb(43, 40, 21)') && tint.includes('rgb(28, 26, 12)')
+      black: tint.includes('linear-gradient') && !tint.includes('rgb(43, 40, 21)') && !tint.includes('rgb(28, 26, 12)')
     }
   })
   const statusGatePassed =
@@ -649,9 +649,28 @@ try {
     statusGate.barColor === 'rgb(229, 83, 75)' &&
     statusGate.unitBaselineDelta <= 2 &&
     statusGate.unitFontSize === '14px' &&
-    statusGate.olive
+    statusGate.black
   console.log(`status gate: ${statusGatePassed ? 'PASS' : 'FAIL'} ${JSON.stringify(statusGate)}`)
   assert.ok(statusGatePassed, 'status gate must pass')
+
+  const backgroundGates = {}
+  for (const screen of ['clean', 'apps', 'status', 'analyze', 'packages', 'history', 'settings']) {
+    if (screen === 'history' || screen === 'settings') await page.getByRole('button', { name: screen }).click()
+    else await page.getByRole('tab', { name: screen }).click()
+    await delay(350)
+    const file = `/tmp/arch-clear-bg-${screen}.png`
+    await page.screenshot({ path: file })
+    const measured = JSON.parse(execFileSync('python3', ['../tools/pngpixel.py', file], { cwd, encoding: 'utf8' }))
+    const rootBackground = await page.evaluate(() => getComputedStyle(document.querySelector('.app-window')).backgroundImage)
+    const radialCount = (rootBackground.match(/radial-gradient/g) || []).length
+    const passed = measured.delta >= 12 && measured.corner_max <= 0x0c && measured.saturated === 0 && radialCount === 2
+    backgroundGates[screen] = { ...measured, radialCount, passed }
+    console.log(`background gate ${screen}: ${passed ? 'PASS' : 'FAIL'} delta=${measured.delta} corner=${measured.corner_max} saturated=${measured.saturated} radial=${radialCount}`)
+  }
+  assert.ok(backgroundGates.clean.passed && backgroundGates.apps.passed && backgroundGates.status.passed && backgroundGates.analyze.passed, 'the first three screens and analyze must pass the background gate')
+  for (const [screen, result] of Object.entries(backgroundGates)) {
+    assert.ok(result.passed, `background gate failed on ${screen}: ${JSON.stringify(result)}`)
+  }
 
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
   await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, status: statusFixture, fail: true })
