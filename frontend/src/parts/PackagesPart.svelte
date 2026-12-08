@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte'
   import { displaySize } from '../displaySize'
+  import Icon from '../icons/Icon.svelte'
 
   export let service
 

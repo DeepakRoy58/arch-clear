@@ -59,8 +59,50 @@ const apps = [
   }
 ]
 
+const packages = [
+  {
+    Name: 'firefox',
+    Version: '128.0',
+    Description: 'web browser',
+    Group: 'network',
+    InstallReason: 'Explicitly installed',
+    Size: 209715200,
+    Dependencies: ['gtk3', 'nss'],
+    UpdateAvailable: false,
+    UpdateVersion: '',
+    Orphan: false
+  },
+  {
+    Name: 'old-lib',
+    Version: '1.0',
+    Description: 'orphan library',
+    Group: 'none',
+    InstallReason: 'Installed as a dependency',
+    Size: 4096,
+    Dependencies: [],
+    UpdateAvailable: true,
+    UpdateVersion: '1.1',
+    Orphan: true
+  }
+]
+
+const analysis = {
+  TotalBytes: 1000,
+  UsedBytes: 600,
+  AvailableBytes: 400,
+  Entries: [
+    { Name: '.cache', Kind: 'directory', Size: 400, Files: 4 },
+    { Name: 'Downloads', Kind: 'directory', Size: 200, Files: 2 }
+  ],
+  TotalEntries: 2,
+  ScannedEntries: 6,
+  SkippedMounts: 0,
+  Partial: false,
+  Truncated: false
+}
+
 function stubService(config) {
-  const { cleanRows, apps, fail } = config
+  const { cleanRows, apps, packages = [], analysis, fail } = config
   const state = { removed: false, cleanupCall: null }
   window.__state = state
   window.runtime = {
@@ -100,21 +142,11 @@ function stubService(config) {
           return { PlanHash: 'fixture-plan-hash', Finished: true, Steps: steps }
         },
         Applications: async () => apps,
-        Packages: async () => [],
+        Packages: async () => packages,
         SystemStatus: async () => {
           throw new Error('status fixture is not used')
         },
-        AnalyzeHome: async () => ({
-          TotalBytes: 1000,
-          UsedBytes: 600,
-          AvailableBytes: 400,
-          Entries: [],
-          TotalEntries: 0,
-          ScannedEntries: 0,
-          SkippedMounts: 0,
-          Partial: false,
-          Truncated: false
-        })
+        AnalyzeHome: async () => analysis
       }
     }
   }
@@ -147,7 +179,7 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') pageErrors.push(message.text())
   })
-  await page.addInitScript(stubService, { cleanRows, apps, fail: false })
+  await page.addInitScript(stubService, { cleanRows, apps, packages, analysis, fail: false })
   await page.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await page.waitForSelector('[data-clean-row]')
 
@@ -196,6 +228,7 @@ try {
   assert.equal(await page.locator('.ready-line').innerText(), 'ready to remove')
   assert.ok(await page.locator('[data-removal-row]').count() >= 1)
   assert.equal(await page.locator('.apps-count').innerText(), '1 apps · 200.0 mib')
+  const appsFooterText = await page.locator('.apps-count').innerText()
   assert.equal(await page.locator('.remove-pill').innerText(), 'remove 1')
   assert.equal(await page.locator('.mini-app-icon').count(), 1)
   await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
@@ -204,8 +237,32 @@ try {
   assert.equal(await page.locator('.apps-count').innerText(), '0 apps · 0 b')
   assert.equal(await page.locator('.remove-pill').isDisabled(), true)
 
+  await page.getByRole('tab', { name: 'analyze' }).click()
+  try {
+    await page.waitForSelector('[data-analysis-screen]', { timeout: 5000 })
+  } catch (error) {
+    console.log('ANALYZE DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
+    throw error
+  }
+  await page.waitForSelector('[data-strata-row]')
+  assert.equal(await page.locator('[data-strata-row]').count(), 2, 'analyze must render the strata rows')
+  assert.ok(await page.locator('[data-space-cell]').count() >= 2, 'analyze must render the space map')
+  await page.locator('[data-strata-row]').first().click()
+  assert.equal(await page.locator('[data-analysis-detail] h2').innerText(), '.cache')
+  assert.equal(pageErrors.length, 0, `analyze page errors: ${pageErrors.join('; ')}`)
+
+  await page.getByRole('tab', { name: 'packages' }).click()
+  await page.waitForSelector('[data-packages-screen]')
+  await page.waitForSelector('[data-package-row]')
+  assert.equal(await page.locator('[data-package-row]').count(), 2, 'packages must render the inventory')
+  assert.equal(await page.locator('.package-row .package-icon svg').count(), 2, 'package rows must render icons')
+  await page.locator('[data-package-row="old-lib"]').click()
+  assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'old-lib')
+  assert.equal(pageErrors.length, 0, `packages page errors: ${pageErrors.join('; ')}`)
+  await page.screenshot({ path: '/tmp/arch-clear-packages.png' })
+
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
-  await errorPage.addInitScript(stubService, { cleanRows, apps, fail: true })
+  await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, fail: true })
   await errorPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
   await errorPage.waitForSelector('[data-clean-row]')
   await errorPage.locator('[data-clean-row]').first().locator('.row-copy').click()
@@ -223,7 +280,7 @@ try {
     appsRows: await page.locator('[data-app-row]').count(),
     iconSize: [iconBox.width, iconBox.height],
     checkboxSize: [checkboxBox.width, checkboxBox.height],
-    footerText: await page.locator('.apps-count').innerText(),
+    footerText: appsFooterText,
     errorMessage: message
   }, null, 2))
   await page.close()
