@@ -14,7 +14,21 @@ if ! command -v rsvg-convert >/dev/null 2>&1; then
     exit 1
 fi
 
-wails build -tags webkit2_41
+WAILS="${WAILS:-wails}"
+if ! command -v "$WAILS" >/dev/null 2>&1; then
+    if [[ -x "$HOME/go/bin/wails" ]]; then
+        WAILS="$HOME/go/bin/wails"
+    else
+        printf 'error: wails was not found; set WAILS to an installed executable\n' >&2
+        exit 1
+    fi
+fi
+
+SHA="$(git rev-parse --short HEAD)"
+BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+LDFLAGS="-X arch-clear/internal/buildinfo.SHA=$SHA -X arch-clear/internal/buildinfo.Built=$BUILT"
+
+"$WAILS" build -tags webkit2_41 -ldflags "$LDFLAGS"
 BINARY="$ROOT/build/bin/arch-clear"
 if [[ ! -s "$BINARY" ]]; then
     printf 'error: Wails did not produce %s\n' "$BINARY" >&2
@@ -45,5 +59,9 @@ chmod 0755 "$APPDIR"
 
 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --comp zstd "$APPDIR" "$ROOT/arch-clear-x86_64.AppImage"
 (cd "$ROOT" && sha256sum arch-clear-x86_64.AppImage >arch-clear-x86_64.AppImage.sha256)
+mkdir -p "$ROOT/dist"
+cp "$ROOT/arch-clear-x86_64.AppImage" "$ROOT/dist/arch-clear-x86_64.AppImage"
+cp "$ROOT/arch-clear-x86_64.AppImage.sha256" "$ROOT/dist/arch-clear-x86_64.AppImage.sha256"
 printf 'created %s\n' "$ROOT/arch-clear-x86_64.AppImage"
+printf 'dist %s\n' "$ROOT/dist/arch-clear-x86_64.AppImage"
 printf 'sha256 %s\n' "$(cut -d' ' -f1 "$ROOT/arch-clear-x86_64.AppImage.sha256")"
