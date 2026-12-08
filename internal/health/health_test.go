@@ -1,6 +1,9 @@
 package health
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCheckReturnsKnownWords(t *testing.T) {
 	report := Check()
@@ -17,5 +20,15 @@ func TestCheckReturnsKnownWords(t *testing.T) {
 		if !allowed[value] {
 			t.Fatalf("%s = %q, not a known status", name, value)
 		}
+	}
+}
+
+func TestFailedUnitsIsAlwaysExplained(t *testing.T) {
+	report := Check()
+	if report.FailedUnits != "none" && !strings.HasSuffix(report.FailedUnits, " failed") && report.FailedUnits != Missing {
+		t.Fatalf("failed units = %q, want none, a count or missing", report.FailedUnits)
+	}
+	if report.JournalSize < 0 {
+		t.Fatalf("journal size = %d", report.JournalSize)
 	}
 }

@@ -131,7 +131,7 @@ function stubService(config) {
     AISessionDays: 90,
     PackageCacheKeep: 2,
     ProjectRoots: [],
-    ReduceMotion: 'system'
+    Notifications: true
   }
   window.__state = state
   window.runtime = {
@@ -219,7 +219,9 @@ function stubService(config) {
           Pkexec: 'found',
           PacmanLock: 'free',
           GraphicsLibs: 'found',
-          DesktopEntry: 'not installed'
+          DesktopEntry: 'not installed',
+          FailedUnits: 'none',
+          JournalSize: 102760448
         }),
         StateInfo: async () => ({
           Settings: '/tmp/xdg/arch-clear/settings.json',
@@ -236,7 +238,7 @@ function stubService(config) {
             AISessionDays: 90,
             PackageCacheKeep: 2,
             ProjectRoots: [],
-            ReduceMotion: 'system'
+            Notifications: true
           }
           return state.settings
         },
@@ -606,6 +608,7 @@ try {
     const control = row.querySelector('.setting-control').getBoundingClientRect()
     const copy = row.querySelector('.setting-copy').getBoundingClientRect()
     const segmented = query('.segmented')?.getBoundingClientRect()
+    const switchBox = query('.switch')?.getBoundingClientRect()
     const dropdown = query('.dropdown-pill')?.getBoundingClientRect()
     const icon = query('[data-settings-card="cleanup"] .card-icon svg')?.getBoundingClientRect()
     const parse = (color) => {
@@ -651,6 +654,11 @@ try {
       controlRightGap: Math.round(cardBox.right - control.right),
       labelControlGap: Math.round(control.left - copy.right),
       segmentedHeight: segmented?.height,
+      switchSize: switchBox ? [switchBox.width, switchBox.height] : null,
+      appearanceGroup: document.querySelectorAll('[data-settings-card="appearance"]').length,
+      feedbackGroup: document.querySelectorAll('[data-settings-card="feedback"]').length,
+      failedRow: document.querySelector('[data-setting-row="failedUnits"]')?.innerText.toLowerCase() || '',
+      journalRow: document.querySelector('[data-setting-row="journalSize"]')?.innerText.toLowerCase() || '',
       dropdownHeight: dropdown?.height,
       nativeVisible,
       appearances,
@@ -668,6 +676,11 @@ try {
     settingsGate.controlRightGap >= 24 && settingsGate.controlRightGap <= 25 &&
     settingsGate.labelControlGap >= 16 &&
     settingsGate.segmentedHeight === 30 &&
+    settingsGate.switchSize?.[0] === 40 && settingsGate.switchSize?.[1] === 24 &&
+    settingsGate.appearanceGroup === 0 &&
+    settingsGate.feedbackGroup === 1 &&
+    settingsGate.failedRow.includes('none') &&
+    settingsGate.journalRow.includes('mib') &&
     settingsGate.dropdownHeight === 32 &&
     settingsGate.nativeVisible === 0 &&
     settingsGate.appearances === 0 &&
