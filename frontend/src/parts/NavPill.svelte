@@ -5,7 +5,7 @@
 </script>
 
 <nav class="nav-pill" aria-label="main navigation">
-  <button class="brand" type="button" aria-label="clean" on:click={() => onSelect('clean')}>
+  <button class="brand" type="button" aria-label="clean" aria-current={activeTab === 'clean' ? 'page' : undefined} on:click={() => onSelect('clean')}>
     <span class="logo-disc" aria-hidden="true">
       <svg width="16" height="16" viewBox="0 0 256 256">
         <rect x="56" y="70" width="144" height="28" rx="14" fill="var(--logo-bone)" />

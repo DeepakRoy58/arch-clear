@@ -11,9 +11,17 @@ import (
 
 func withPackageFixture(t *testing.T, packages []hostdata.Package) {
 	t.Helper()
+	withFlatpakFixture(t, nil)
 	previous := installedPackages
 	installedPackages = func() ([]hostdata.Package, error) { return packages, nil }
 	t.Cleanup(func() { installedPackages = previous })
+}
+
+func withFlatpakFixture(t *testing.T, ids []string) {
+	t.Helper()
+	previous := installedFlatpaks
+	installedFlatpaks = func() ([]string, error) { return ids, nil }
+	t.Cleanup(func() { installedFlatpaks = previous })
 }
 
 func TestPreviewPackageRemovalRejectsUnsafeSelections(t *testing.T) {
@@ -118,5 +126,41 @@ func TestExecutePackageRemovalSkipsInDemoMode(t *testing.T) {
 	}
 	if len(result.Steps) != 1 || result.Steps[0].Status != "skipped" {
 		t.Fatalf("demo steps = %+v", result.Steps)
+	}
+}
+
+func TestExecutePackageRemovalUninstallsFlatpak(t *testing.T) {
+	withPackageFixture(t, nil)
+	withFlatpakFixture(t, []string{"org.example.App"})
+	previousLookPath := lookPath
+	lookPath = func(string) (string, error) { return "/usr/bin/flatpak", nil }
+	t.Cleanup(func() { lookPath = previousLookPath })
+
+	var calls [][]string
+	previousRun := runCommand
+	runCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		calls = append(calls, append([]string{name}, args...))
+		return []byte("ok"), nil
+	}
+	t.Cleanup(func() { runCommand = previousRun })
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+
+	service := NewService(nil)
+	preview, err := service.PreviewPackageRemoval([]string{"org.example.App"})
+	if err != nil {
+		t.Fatalf("PreviewPackageRemoval: %v", err)
+	}
+	if len(preview.Packages) != 1 || preview.Packages[0].Kind != "flatpak" {
+		t.Fatalf("preview = %+v", preview)
+	}
+	result, err := service.ExecutePackageRemoval([]string{"org.example.App"}, preview.PlanHash)
+	if err != nil {
+		t.Fatalf("ExecutePackageRemoval: %v", err)
+	}
+	if !result.Finished || len(result.Steps) != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(calls) != 1 || calls[0][0] != "flatpak" || calls[0][1] != "uninstall" || calls[0][4] != "org.example.App" {
+		t.Fatalf("flatpak calls = %v", calls)
 	}
 }

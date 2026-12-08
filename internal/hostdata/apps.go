@@ -98,6 +98,10 @@ func Applications() ([]Application, error) {
 				application.Installed = info.ModTime().Unix()
 				application.LastUsed = info.ModTime().Unix()
 			}
+			if root.source == "flatpak" && application.Package == "" {
+				application.Package = strings.TrimSuffix(filepath.Base(path), ".desktop")
+				application.Source = "flatpak"
+			}
 			if application.Package != "" {
 				if pkg, found := packageByName[application.Package]; found {
 					application.Version = pkg.Version

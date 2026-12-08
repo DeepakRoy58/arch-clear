@@ -147,7 +147,11 @@ try {
   for (const child of [preview, server]) {
     if (child.exitCode === null) {
       child.kill('SIGTERM')
-      await new Promise((resolve) => child.once('exit', resolve))
+      await Promise.race([
+        new Promise((resolve) => child.once('exit', resolve)),
+        delay(3000)
+      ])
+      if (child.exitCode === null) child.kill('SIGKILL')
     }
   }
 }

@@ -214,7 +214,7 @@
     {#if activeTab === 'clean'}
       <footer class="screen-footer">
         <span class="selection-count">{selectedPaths.length} selected</span>
-        <button class="footer-action" disabled={!selectedItems.length || !service} on:click={requestCleanup}>
+        <button class="footer-action" disabled={!selectedItems.length || !service} title={selectedItems.length ? 'review the selected items' : 'select at least one item'} on:click={requestCleanup}>
           clean up · {displaySize(selectedSize)}
         </button>
       </footer>

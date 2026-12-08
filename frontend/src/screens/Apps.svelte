@@ -42,7 +42,7 @@
   })
   $: selectedApps = applications.filter((app) => selectedIds.has(app.ID))
   $: selectedSize = selectedApps.reduce((total, app) => total + (app.Size || 0), 0)
-  $: uninstallable = selectedApps.filter((app) => app.Package && app.Source === 'pacman')
+  $: uninstallable = selectedApps.filter((app) => app.Package)
   $: removalItems = (removalPreview?.Packages || []).map((pkg) => ({ path: pkg.Name, size: displaySize(pkg.Size) }))
 
   function chooseSort(key) {
@@ -110,7 +110,7 @@
     if (!selectedIds.size) return
     const names = [...new Set(uninstallable.map((app) => app.Package))]
     if (!names.length) {
-      notice = 'no pacman package is attached to this selection'
+      notice = 'no package is attached to this selection'
       return
     }
     removalOpen = true
@@ -118,7 +118,7 @@
     removalRunning = false
     removalError = ''
     removalPreview = null
-    notice = selectedIds.size > names.length ? `${selectedIds.size - names.length} apps have no pacman package` : ''
+    notice = selectedIds.size > names.length ? `${selectedIds.size - names.length} apps have no package attached` : ''
     try {
       if (!service?.PreviewPackageRemoval) throw new Error('the package removal service is unavailable')
       removalPreview = await service.PreviewPackageRemoval(names)

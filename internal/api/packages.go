@@ -22,6 +22,7 @@ import (
 type AppRemovalItem struct {
 	Name string
 	Size int64
+	Kind string
 }
 
 // AppRemovalPreview is a validated package selection awaiting confirmation.
@@ -31,7 +32,14 @@ type AppRemovalPreview struct {
 	PlanHash  string
 }
 
+type removalSelection struct {
+	Pacman  []hostdata.Package
+	Flatpak []string
+}
+
 var installedPackages = hostdata.Packages
+
+var installedFlatpaks = readInstalledFlatpaks
 
 var lookPath = exec.LookPath
 
@@ -41,115 +49,188 @@ var runCommand = func(ctx context.Context, name string, args ...string) ([]byte,
 	return command.CombinedOutput()
 }
 
-// PreviewPackageRemoval validates installed pacman packages and hashes the selection.
+func readInstalledFlatpaks() ([]string, error) {
+	if _, err := lookPath("flatpak"); err != nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	output, err := runCommand(ctx, "flatpak", "list", "--app", "--columns=application")
+	if err != nil {
+		return nil, fmt.Errorf("list flatpak apps: %w", err)
+	}
+	ids := []string{}
+	for _, line := range strings.Split(string(output), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			ids = append(ids, line)
+		}
+	}
+	return ids, nil
+}
+
+// PreviewPackageRemoval validates installed pacman and flatpak packages and hashes the selection.
 func (s *Service) PreviewPackageRemoval(names []string) (AppRemovalPreview, error) {
-	packages, err := validatePackageSelection(names)
+	selection, err := validateRemovalSelection(names)
 	if err != nil {
 		return AppRemovalPreview{}, err
 	}
 	total := int64(0)
-	items := make([]AppRemovalItem, 0, len(packages))
-	for _, pkg := range packages {
+	items := make([]AppRemovalItem, 0, len(selection.Pacman)+len(selection.Flatpak))
+	for _, pkg := range selection.Pacman {
 		total += pkg.Size
-		items = append(items, AppRemovalItem{Name: pkg.Name, Size: pkg.Size})
+		items = append(items, AppRemovalItem{Name: pkg.Name, Size: pkg.Size, Kind: "pacman"})
 	}
-	hash := packageSelectionHash(packages)
-	return AppRemovalPreview{Packages: items, TotalSize: total, PlanHash: hash}, nil
+	for _, id := range selection.Flatpak {
+		items = append(items, AppRemovalItem{Name: id, Size: 0, Kind: "flatpak"})
+	}
+	return AppRemovalPreview{Packages: items, TotalSize: total, PlanHash: removalHash(selection)}, nil
 }
 
-// ExecutePackageRemoval removes the validated packages through pkexec.
+// ExecutePackageRemoval removes the validated packages through pkexec or flatpak.
 func (s *Service) ExecutePackageRemoval(names []string, expectedHash string) (CleanupResult, error) {
-	packages, err := validatePackageSelection(names)
+	selection, err := validateRemovalSelection(names)
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	hash := packageSelectionHash(packages)
+	hash := removalHash(selection)
 	if hash != expectedHash {
 		return CleanupResult{}, errors.New("package selection changed; review it again")
 	}
-	result := CleanupResult{PlanHash: hash, Steps: make([]run.Progress, 0, len(packages))}
+	count := len(selection.Pacman) + len(selection.Flatpak)
+	result := CleanupResult{PlanHash: hash, Steps: make([]run.Progress, 0, count)}
 	if run.IsDemoMode() {
-		for index := range packages {
+		for index := 0; index < count; index++ {
 			result.Steps = append(result.Steps, run.Progress{
-				Index: index + 1, Total: len(packages), Status: "skipped",
+				Index: index + 1, Total: count, Status: "skipped",
 				Message: "demo mode, nothing is removed",
 			})
 		}
 		result.Finished = true
 		return result, nil
 	}
-	if _, err := lookPath("pkexec"); err != nil {
-		return result, errors.New("pkexec is unavailable; install polkit to remove packages")
+
+	if len(selection.Pacman) > 0 {
+		if _, err := lookPath("pkexec"); err != nil {
+			return result, errors.New("pkexec is unavailable; install polkit to remove packages")
+		}
+		args := []string{"pacman", "-Rns", "--noconfirm", "--"}
+		for _, pkg := range selection.Pacman {
+			args = append(args, pkg.Name)
+		}
+		if err := runPrivileged(args); err != nil {
+			return result, err
+		}
+	}
+	if len(selection.Flatpak) > 0 {
+		if _, err := lookPath("flatpak"); err != nil {
+			return result, errors.New("flatpak is unavailable")
+		}
+		args := append([]string{"uninstall", "-y", "--noninteractive"}, selection.Flatpak...)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		output, err := runCommand(ctx, "flatpak", args...)
+		cancel()
+		if err != nil {
+			return result, commandError("remove flatpak apps", output, err)
+		}
 	}
 
-	args := []string{"pacman", "-Rns", "--noconfirm", "--"}
-	for _, pkg := range packages {
-		args = append(args, pkg.Name)
+	index := 0
+	for _, pkg := range selection.Pacman {
+		index++
+		result.Steps = append(result.Steps, run.Progress{Index: index, Total: count, Status: "removed", Message: pkg.Name})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	output, err := runCommand(ctx, "pkexec", args...)
-	cancel()
-	if err != nil {
-		message := strings.TrimSpace(string(output))
-		if message == "" {
-			message = err.Error()
-		}
-		return result, fmt.Errorf("remove packages: %w: %s", err, message)
-	}
-	for index, pkg := range packages {
-		result.Steps = append(result.Steps, run.Progress{
-			Index: index + 1, Total: len(packages), Status: "removed", Message: pkg.Name,
-		})
+	for _, id := range selection.Flatpak {
+		index++
+		result.Steps = append(result.Steps, run.Progress{Index: index, Total: count, Status: "removed", Message: id})
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		for _, pkg := range packages {
+		for _, pkg := range selection.Pacman {
 			_ = oplog.Append(home, oplog.Entry{Action: "uninstall", Detail: pkg.Name, Bytes: pkg.Size, Result: "removed"})
+		}
+		for _, id := range selection.Flatpak {
+			_ = oplog.Append(home, oplog.Entry{Action: "uninstall", Detail: id, Result: "removed"})
 		}
 	}
 	result.Finished = true
 	return result, nil
 }
 
-func validatePackageSelection(names []string) ([]hostdata.Package, error) {
+func runPrivileged(args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	output, err := runCommand(ctx, "pkexec", args...)
+	if err != nil {
+		return commandError("remove packages", output, err)
+	}
+	return nil
+}
+
+func commandError(action string, output []byte, err error) error {
+	message := strings.TrimSpace(string(output))
+	if message == "" {
+		message = err.Error()
+	}
+	return fmt.Errorf("%s: %w: %s", action, err, message)
+}
+
+func validateRemovalSelection(names []string) (removalSelection, error) {
 	if len(names) == 0 {
-		return nil, errors.New("select at least one package")
+		return removalSelection{}, errors.New("select at least one package")
 	}
 	installed, err := installedPackages()
 	if err != nil {
-		return nil, fmt.Errorf("read installed packages: %w", err)
+		return removalSelection{}, fmt.Errorf("read installed packages: %w", err)
+	}
+	flatpaks, err := installedFlatpaks()
+	if err != nil {
+		return removalSelection{}, err
 	}
 	byName := make(map[string]hostdata.Package, len(installed))
 	for _, pkg := range installed {
 		byName[pkg.Name] = pkg
 	}
+	flatpakSet := make(map[string]bool, len(flatpaks))
+	for _, id := range flatpaks {
+		flatpakSet[id] = true
+	}
+
 	seen := make(map[string]struct{}, len(names))
-	selected := make([]hostdata.Package, 0, len(names))
+	selection := removalSelection{}
 	for _, name := range names {
 		if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n/\\") {
-			return nil, fmt.Errorf("invalid package name %q", name)
+			return removalSelection{}, fmt.Errorf("invalid package name %q", name)
 		}
 		if guard.IsCritical(name) {
-			return nil, fmt.Errorf("refuse to remove critical package %s", name)
+			return removalSelection{}, fmt.Errorf("refuse to remove critical package %s", name)
 		}
 		if _, exists := seen[name]; exists {
-			return nil, fmt.Errorf("package %s is selected twice", name)
-		}
-		pkg, ok := byName[name]
-		if !ok {
-			return nil, fmt.Errorf("package %s is not installed", name)
+			return removalSelection{}, fmt.Errorf("package %s is selected twice", name)
 		}
 		seen[name] = struct{}{}
-		selected = append(selected, pkg)
+		if pkg, ok := byName[name]; ok {
+			selection.Pacman = append(selection.Pacman, pkg)
+			continue
+		}
+		if flatpakSet[name] {
+			selection.Flatpak = append(selection.Flatpak, name)
+			continue
+		}
+		return removalSelection{}, fmt.Errorf("package %s is not installed", name)
 	}
-	sort.Slice(selected, func(i, j int) bool { return selected[i].Name < selected[j].Name })
-	return selected, nil
+	sort.Slice(selection.Pacman, func(i, j int) bool { return selection.Pacman[i].Name < selection.Pacman[j].Name })
+	sort.Strings(selection.Flatpak)
+	return selection, nil
 }
 
-func packageSelectionHash(packages []hostdata.Package) string {
-	lines := make([]string, 0, len(packages))
-	for _, pkg := range packages {
-		lines = append(lines, pkg.Name)
+func removalHash(selection removalSelection) string {
+	lines := make([]string, 0, len(selection.Pacman)+len(selection.Flatpak))
+	for _, pkg := range selection.Pacman {
+		lines = append(lines, "pacman:"+pkg.Name)
 	}
+	for _, id := range selection.Flatpak {
+		lines = append(lines, "flatpak:"+id)
+	}
+	sort.Strings(lines)
 	digest := sha256.Sum256([]byte("v1\n" + strings.Join(lines, "\n")))
 	return hex.EncodeToString(digest[:])
 }

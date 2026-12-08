@@ -560,6 +560,13 @@ try {
   assert.equal(await page.locator('.package-row .package-icon svg').count(), 2, 'package rows must render icons')
   await page.locator('[data-package-row="old-lib"]').click()
   assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'old-lib')
+  await page.getByRole('button', { name: 'updates' }).click()
+  assert.equal(await page.locator('[data-package-row]').count(), 1, 'updates filter must keep the update row')
+  assert.equal(await page.locator('[data-package-row="old-lib"]').count(), 1)
+  await page.getByRole('button', { name: 'orphans' }).click()
+  assert.equal(await page.locator('[data-package-row]').count(), 1, 'orphans filter must keep the orphan row')
+  await page.getByRole('button', { name: 'all packages' }).click()
+  assert.equal(await page.locator('[data-package-row]').count(), 2, 'all packages must restore both rows')
   assert.equal(pageErrors.length, 0, `packages page errors: ${pageErrors.join('; ')}`)
   await page.screenshot({ path: '/tmp/arch-clear-packages.png' })
 

@@ -40,7 +40,7 @@ var allowed = map[string]bool{
 	"Settings": true, "SaveSettings": true, "ResetSettings": true, "ClearHistory": true,
 	"HealthReport": true, "InstallDesktopEntry": true, "OpenStateFolder": true,
 	"StateInfo": true, "License": true, "BuildInfo": true, "SandboxPath": true, "OpenPath": true,
-	"PreviewPackageRemoval": true, "ExecutePackageRemoval": true,
+	"PreviewPackageRemoval": true, "ExecutePackageRemoval": true, "PickFolder": true,
 }
 
 func main() {
@@ -69,6 +69,7 @@ func main() {
 	token := hex.EncodeToString(tokenBytes)
 
 	service := api.NewService(nil)
+	service.SetFolderPicker(func() (string, error) { return filepath.Join(root, ".cache"), nil })
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		writer.Header().Set("Access-Control-Allow-Origin", "*")
 		writer.Header().Set("Access-Control-Allow-Headers", "X-Arch-Token, Content-Type")
