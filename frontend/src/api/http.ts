@@ -8,7 +8,7 @@ const METHODS = [
   'Applications', 'Packages', 'SystemStatus', 'AnalyzeHome', 'AnalyzeFolder', 'History',
   'Settings', 'SaveSettings', 'ResetSettings', 'ClearHistory',
   'HealthReport', 'InstallDesktopEntry', 'OpenStateFolder', 'StateInfo',
-  'License', 'BuildInfo', 'OpenPath', 'PreviewPackageRemoval', 'ExecutePackageRemoval'
+  'License', 'BuildInfo', 'SandboxPath', 'OpenPath', 'PreviewPackageRemoval', 'ExecutePackageRemoval'
 ]
 
 export function createHttpService(): Service | null {

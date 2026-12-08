@@ -67,3 +67,16 @@ func TestAnalyzeFolderRejectsSymlinkAndRelativePaths(t *testing.T) {
 		t.Fatal("AnalyzeFolder accepted a relative path")
 	}
 }
+
+func TestAnalyzeFolderWithoutSandboxUsesRealHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ARCH_CLEAR_HOME", "")
+	report, err := NewService(nil).AnalyzeFolder("")
+	if err != nil {
+		t.Fatalf("AnalyzeFolder: %v", err)
+	}
+	if report.Path != home {
+		t.Fatalf("root = %q, want the real home %q", report.Path, home)
+	}
+}

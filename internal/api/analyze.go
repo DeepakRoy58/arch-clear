@@ -26,9 +26,10 @@ type FolderEntry struct {
 
 // FolderReport is the measured content of one folder level.
 type FolderReport struct {
-	Path      string
-	Total     int64
-	FreeBytes int64
+	Path        string
+	Total       int64
+	FreeBytes   int64
+	VolumeTotal int64
 	Entries   []FolderEntry
 	Protected bool
 	Reason    string
@@ -60,8 +61,9 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 		return FolderReport{}, errors.New("folder has no device information")
 	}
 	rootDevice := uint64(rootStat.Dev)
-	if statfs, statErr := filesystemFree(path); statErr == nil {
-		report.FreeBytes = statfs
+	if free, volume, statErr := filesystemSpace(path); statErr == nil {
+		report.FreeBytes = free
+		report.VolumeTotal = volume
 	}
 	if guard.IsProtected(path) {
 		report.Protected = true
@@ -104,12 +106,13 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 	return report, nil
 }
 
-func filesystemFree(path string) (int64, error) {
+func filesystemSpace(path string) (int64, int64, error) {
 	var stats syscall.Statfs_t
 	if err := syscall.Statfs(path, &stats); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return int64(stats.Bavail) * int64(stats.Bsize), nil
+	blockSize := int64(stats.Bsize)
+	return int64(stats.Bavail) * blockSize, int64(stats.Blocks) * blockSize, nil
 }
 
 // measure sums one entry recursively, never following symlinks or crossing mounts.

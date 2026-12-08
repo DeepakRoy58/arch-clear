@@ -24,20 +24,24 @@
   let confirmError = ''
   let confirmPreview = null
   let mapElement
+  let mapSize = { w: 1000, h: 620 }
+  let dustOpen = false
+  let mapObserver
 
   $: current = history[history.length - 1] || null
   $: entries = current?.Entries || []
   $: total = entries.reduce((sum, entry) => sum + entry.Size, 0)
   $: fileCount = entries.reduce((sum, entry) => sum + entry.Files, 0)
-  $: ranked = [...entries].filter((entry) => entry.Size > 0).sort((a, b) => b.Size - a.Size)
-  $: visible = ranked.slice(0, STRATA)
-  $: smallLimit = total * 0.015
-  $: smallEntries = ranked.slice(STRATA).filter((entry) => entry.Size < smallLimit)
-  $: otherEntries = ranked.slice(STRATA).filter((entry) => entry.Size >= smallLimit)
-  $: otherSize = otherEntries.reduce((sum, entry) => sum + entry.Size, 0)
-  $: segments = buildSegments(current, visible, otherSize)
-  $: mapItems = buildMapItems(visible, smallEntries, otherEntries, expanded)
-  $: tiles = mapItems.length ? squarify(mapItems, 0, 0, 1000, 620) : []
+  $: ranked = [...entries].sort((a, b) => b.Size - a.Size)
+  $: dustEntries = ranked.filter((entry) => entry.Size <= 0 || entry.Size < total * 0.015)
+  $: majorEntries = ranked.filter((entry) => entry.Size > 0 && entry.Size >= total * 0.015)
+  $: mapItems = buildMapItems(majorEntries, dustEntries, total)
+  $: tiles = layout(mapItems, mapSize)
+  $: segments = buildSegments(tiles)
+  $: diskUsed = current ? Math.max(0, (current.VolumeTotal || 0) - (current.FreeBytes || 0)) : 0
+  $: homePath = history[0]?.Path || ''
+  $: dustTile = tiles.find((tile) => tile.dust)
+  $: dustList = dustTile ? [...(dustTile.entries || [])].sort((a, b) => b.Size - a.Size) : []
   $: selectedSize = entries.filter((entry) => selected.has(entry.Path)).reduce((sum, entry) => sum + entry.Size, 0)
   $: confirmItems = (confirmPreview?.Items || []).map((item) => ({ path: item.Path, size: displaySize(item.Size) }))
 
@@ -45,57 +49,122 @@
     return `var(--strata-${(index % STRATA) + 1})`
   }
 
-  function buildSegments(current, visible, otherSize) {
-    const used = total
-    const free = Math.max(0, current?.FreeBytes || 0)
-    const all = used + free || 1
-    const list = visible.map((entry, index) => ({ key: entry.Path, label: entry.Name, size: entry.Size, color: colorFor(index), kind: 'entry' }))
-    if (otherSize > 0) list.push({ key: 'other', label: 'other', size: otherSize, color: '#8A7566', kind: 'other' })
-    if (free > 0) list.push({ key: 'free', label: 'free', size: free, color: 'transparent', kind: 'free' })
-    return list.map((segment) => ({ ...segment, width: Math.max(0.2, (segment.size / all) * 100) }))
-  }
-
-  function buildMapItems(visible, smallEntries, otherEntries, expanded) {
-    const items = visible.map((entry, index) => ({
+  function buildMapItems(major, dust, totalSize) {
+    const items = major.map((entry, index) => ({
       key: entry.Path,
       label: entry.Name,
       size: entry.Size,
+      weight: Math.max(entry.Size, totalSize * 0.03),
       color: colorFor(index),
-      entry,
-      merged: false
+      entry
     }))
-    if (smallEntries.length) {
+    if (dust.length) {
+      const dustSize = dust.reduce((sum, entry) => sum + entry.Size, 0)
       items.push({
-        key: 'merged',
-        label: `${smallEntries.length} items`,
-        size: smallEntries.reduce((sum, entry) => sum + entry.Size, 0),
+        key: 'dust',
+        label: `${dust.length} items`,
+        size: dustSize,
+        weight: Math.max(dustSize, totalSize * 0.15),
         color: '#8A7566',
-        merged: true
+        dust: true,
+        entries: dust
       })
     }
-    for (const entry of otherEntries) {
-      items.push({ key: entry.Path, label: entry.Name, size: entry.Size, color: '#8A7566', entry, merged: false })
+    const sum = items.reduce((acc, item) => acc + item.weight, 0)
+    const floor = sum * 0.035
+    for (const item of items) item.weight = Math.max(item.weight, floor)
+    if (items.length >= 3) {
+      const capped = items.reduce((acc, item) => acc + item.weight, 0)
+      for (const item of items) item.weight = Math.min(item.weight, capped * 0.6)
     }
-    if (expanded.has('merged')) {
-      const index = items.findIndex((item) => item.key === 'merged')
-      const spread = smallEntries.map((entry, offset) => ({
-        key: entry.Path,
-        label: entry.Name,
-        size: entry.Size,
-        color: colorFor(STRATA + offset),
-        entry,
-        merged: false
-      }))
-      items.splice(index, 1, ...spread)
+    return items
+  }
+
+  let layoutDebug = ''
+  function layout(items, size) {
+    let current = items
+    for (let pass = 0; pass < 3; pass += 1) {
+      const laid = squarify(current, 0, 0, 1000, 620)
+      if (laid.length <= 1) return laid
+      const minWidth = ((112 + 4) / Math.max(1, size.w)) * 1000
+      const minHeight = ((72 + 4) / Math.max(1, size.h)) * 620
+      const small = laid.filter((tile) => tile.w < minWidth || tile.h < minHeight)
+      if (!small.length) return laid
+      const previousDust = current.find((item) => item.key === 'dust')
+      const merged = new Map((previousDust?.entries || []).map((entry) => [entry.Path, entry]))
+      for (const tile of small) {
+        if (tile.dust) for (const entry of tile.entries || []) merged.set(entry.Path, entry)
+        else if (tile.entry) merged.set(tile.entry.Path, tile.entry)
+      }
+      const dustEntries = [...merged.values()]
+      const dustSize = dustEntries.reduce((sum, entry) => sum + entry.Size, 0)
+      const rest = current.filter((item) => item.key !== 'dust' && !small.some((tile) => tile.key === item.key))
+      const restWeight = rest.reduce((sum, item) => sum + item.weight, 0)
+      current = [...rest, {
+        key: 'dust',
+        label: `${dustEntries.length} items`,
+        size: dustSize,
+        weight: Math.max(dustSize, restWeight * 0.25, previousDust?.weight || 0),
+        color: '#8A7566',
+        dust: true,
+        entries: dustEntries
+      }]
     }
-    return items.filter((item) => item.size > 0)
+    return squarify(dedupe(current), 0, 0, 1000, 620)
+  }
+
+  function dedupe(items) {
+    const byKey = new Map()
+    for (const item of items) {
+      const existing = byKey.get(item.key)
+      if (!existing || item.weight > existing.weight) byKey.set(item.key, item)
+    }
+    return [...byKey.values()]
+  }
+
+  function buildSegments(tiles) {
+    const weightSum = tiles.reduce((sum, tile) => sum + tile.weight, 0) || 1
+    return tiles.map((tile) => ({
+      key: tile.key,
+      label: tile.dust ? 'other' : tile.label,
+      size: tile.size,
+      color: tile.color,
+      width: (tile.weight / weightSum) * 100,
+      dust: Boolean(tile.dust)
+    }))
+  }
+
+  function iconFor(entry) {
+    const name = entry.Name.toLowerCase()
+    if (!entry.IsDir) {
+      const extension = name.includes('.') ? name.split('.').pop() : ''
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'].includes(extension)) return 'memory-card'
+      if (['mp4', 'mkv', 'webm', 'mov', 'avi', 'mp3', 'flac', 'wav', 'ogg', 'm4a'].includes(extension)) return 'volume'
+      if (['zip', 'tar', 'gz', 'zst', 'xz', '7z', 'rar'].includes(extension)) return 'package'
+      if (['iso', 'img'].includes(extension)) return 'disk'
+      if (['js', 'ts', 'py', 'go', 'rs', 'c', 'cpp', 'java', 'json', 'toml', 'yaml', 'md', 'sh'].includes(extension)) return 'layers'
+      if (['pdf', 'txt', 'doc', 'docx', 'odt'].includes(extension)) return 'gauge'
+      return 'file'
+    }
+    if (entry.Path === homePath) return 'home'
+    if (name === 'downloads') return 'network'
+    if (name === 'documents') return 'gauge'
+    if (name === 'pictures') return 'memory-card'
+    if (name === 'music' || name === 'videos') return 'volume'
+    if (name === 'desktop') return 'layers'
+    if (name === '.config') return 'cpu'
+    if (name === '.cache') return 'layers'
+    if (name === '.local' || name === 'node_modules') return 'package'
+    if (name === '.git') return 'layers'
+    if (name === 'trash' || name === '.trash' || name === '.trash-1000') return 'alarm-clock'
+    return 'folder'
   }
 
   function squarify(items, x, y, width, height) {
-    const totalValue = items.reduce((sum, item) => sum + item.size, 0)
+    const totalValue = items.reduce((sum, item) => sum + item.weight, 0)
     if (!totalValue || width <= 0 || height <= 0) return []
     const scale = (width * height) / totalValue
-    let nodes = items.map((item) => ({ ...item, area: item.size * scale }))
+    let nodes = items.map((item) => ({ ...item, area: item.weight * scale })).sort((a, b) => b.area - a.area)
     const result = []
     let rx = x
     let ry = y
@@ -189,6 +258,7 @@
     selected = new Set()
     expanded = new Set()
     menu = null
+    dustOpen = false
   }
 
   function goUp() {
@@ -259,10 +329,8 @@
   function onMapKey(event, tile) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      if (tile.merged) {
-        const next = new Set(expanded)
-        next.add('merged')
-        expanded = next
+      if (tile.dust) {
+        dustOpen = true
       } else if (tile.entry) {
         if (event.key === ' ') toggleMark(tile.entry)
         else descend(tile.entry.Path)
@@ -311,11 +379,25 @@
     window.addEventListener('keydown', onKeydown)
     window.addEventListener('click', closeMenu)
     load('')
+    if (typeof ResizeObserver !== 'undefined' && mapElement) {
+      mapObserver = new ResizeObserver(measureMap)
+      mapObserver.observe(mapElement)
+    }
+    requestAnimationFrame(measureMap)
+    window.addEventListener('resize', measureMap)
   })
+
+  function measureMap() {
+    if (mapElement && mapElement.clientWidth > 0) {
+      mapSize = { w: mapElement.clientWidth, h: mapElement.clientHeight }
+    }
+  }
 
   onDestroy(() => {
     window.removeEventListener('keydown', onKeydown)
     window.removeEventListener('click', closeMenu)
+    window.removeEventListener('resize', measureMap)
+    mapObserver?.disconnect()
   })
 </script>
 
@@ -327,7 +409,7 @@
       {#each entries as entry (entry.Path)}
         <div class="folder-row" data-folder-row on:mouseenter={() => (hovered = entry.Path)} on:mouseleave={() => (hovered = '')} on:contextmenu={(event) => openMenu(event, entry)}>
           <button type="button" class="folder-main" on:click={() => descend(entry.Path)}>
-            <span class="folder-icon" aria-hidden="true"><Icon name="home" size={18} /></span>
+            <span class="folder-icon" aria-hidden="true" data-folder-icon={iconFor(entry)}><Icon name={iconFor(entry)} size={18} /></span>
             <span class="folder-copy">
               <strong>{entry.Name}</strong>
               <span>{displaySize(entry.Size)}</span>
@@ -365,6 +447,10 @@
       {/each}
       <button type="button" class="up-button" aria-label="go up" disabled={history.length <= 1} title={history.length <= 1 ? 'already at the top folder' : 'go up one folder'} on:click={goUp}>↑</button>
       <span class="breadcrumb-spacer"></span>
+      <span class="disk-meter" title="disk usage of this volume">
+        <span class="disk-meter-track" aria-hidden="true"><span style={`width: ${current?.VolumeTotal ? Math.min(100, (diskUsed / current.VolumeTotal) * 100) : 0}%`}></span></span>
+        <code>{displaySize(diskUsed)} / {displaySize(current?.VolumeTotal || 0)} used</code>
+      </span>
       <button type="button" class="refresh-button" aria-label="refresh folder" on:click={() => load(current.Path)}>
         {#if loading}<span class="spinner" aria-hidden="true"></span>{:else}⟳{/if}
       </button>
@@ -377,38 +463,55 @@
           <button
             type="button"
             class="distribution-segment"
-            class:free={segment.kind === 'free'}
             class:hovered={hovered === segment.key}
-            style={`width: ${segment.width}%; background: ${segment.kind === 'free' ? 'transparent' : segment.color};`}
+            style={`width: max(12px, ${segment.width}%); background: ${segment.color};`}
             aria-label={`${segment.label}, ${displaySize(segment.size)}`}
             on:mouseenter={() => (hovered = segment.key)}
             on:mouseleave={() => (hovered = '')}
             on:click={() => {
-              const entry = ranked.find((item) => item.Path === segment.key)
-              if (entry) descend(entry.Path)
+              if (segment.dust) dustOpen = true
+              else {
+                const entry = majorEntries.find((item) => item.Path === segment.key)
+                if (entry) descend(entry.Path)
+              }
             }}
           ></button>
         {/each}
       </div>
       <div class="distribution-legend">
-        <span class="used-line">used {displaySize(total)} / {displaySize(total + (current?.FreeBytes || 0))}</span>
         {#each segments as segment (segment.key)}
           <span class="legend-item" class:hovered={hovered === segment.key} on:mouseenter={() => (hovered = segment.key)} on:mouseleave={() => (hovered = '')}>
-            <span class="legend-dot" class:free={segment.kind === 'free'} style={`background: ${segment.kind === 'free' ? 'transparent' : segment.color};`}></span>
-            {segment.label}
+            <span class="legend-dot" style={`background: ${segment.color};`}></span>
+            <span class="legend-name">{segment.label}</span>
             <code>{displaySize(segment.size)}</code>
           </span>
         {/each}
       </div>
     </div>
 
-    <div class="treemap" bind:this={mapElement} data-treemap>
-      {#if tiles.length}
+    <div class="treemap" bind:this={mapElement} data-treemap data-map-size={`${Math.round(mapSize.w)}x${Math.round(mapSize.h)}`} data-layout-debug={layoutDebug}>
+      {#if dustOpen && dustTile}
+        <div class="dust-list" data-dust-list>
+          <header>
+            <button type="button" class="dust-back" on:click={() => (dustOpen = false)}>← back</button>
+            <strong>{dustList.length} items · {displaySize(dustTile.size)}</strong>
+          </header>
+          <div class="dust-rows">
+            {#each dustList as entry (entry.Path)}
+              <button type="button" class="dust-row" on:click={() => entry.IsDir ? descend(entry.Path) : toggleMark(entry)}>
+                <Icon name={iconFor(entry)} size={14} />
+                <span>{entry.Name}</span>
+                <code>{displaySize(entry.Size)}</code>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {:else if tiles.length}
         {#each tiles as tile (tile.key)}
           <button
             type="button"
             class="tile"
-            class:merged={tile.merged}
+            class:dust={tile.dust}
             class:marked={tile.entry && selected.has(tile.entry.Path)}
             class:hovered={hovered === tile.key}
             style={tileStyle(tile)}
@@ -419,24 +522,21 @@
             on:mouseenter={() => (hovered = tile.key)}
             on:mouseleave={() => (hovered = '')}
             on:click={() => {
-              if (tile.merged) {
-                const next = new Set(expanded)
-                next.add('merged')
-                expanded = next
-              } else if (tile.entry) descend(tile.entry.Path)
+              if (tile.dust) dustOpen = true
+              else if (tile.entry) descend(tile.entry.Path)
             }}
             on:keydown={(event) => onMapKey(event, tile)}
           >
             {#if tile.entry && tile.entry.Protected}
               <span class="tile-lock" title={tile.entry.Reason} aria-label="protected lock">lock</span>
-            {:else if tile.merged}
+            {:else if tile.dust}
               <span class="tile-grid" aria-hidden="true">▦</span>
-            {:else}
-              <Icon name="home" size={16} />
+            {:else if tile.entry}
+              <Icon name={iconFor(tile.entry)} size={16} />
             {/if}
             {#if (tile.w / 10) * (tile.h / 6.2) > 2.2}
               <strong style={`font-size: ${tileFont(tile)}px`}>{tile.label}</strong>
-              <code>{displaySize(tile.size)}</code>
+              <code>{displaySize(tile.size)} · {share(tile)}%</code>
             {/if}
             {#if tile.entry && selected.has(tile.entry.Path)}
               <span class="tile-hatch" aria-hidden="true"></span>
@@ -451,11 +551,14 @@
       {/if}
     </div>
 
-    <footer class="analyze-footer" data-analyze-footer>
-      <span class="live-line">{fileCount.toLocaleString()} files · {displaySize(total)} measured</span>
-      <span class="selection-line">{selected.size} selected · {displaySize(selectedSize)}</span>
-      <button type="button" class="remove-pill" disabled={!selected.size} on:click={requestRemoval}>remove {selected.size}</button>
-    </footer>
+    <p class="live-line">{fileCount.toLocaleString()} files · {displaySize(total)} measured</p>
+
+    {#if selected.size}
+      <footer class="analyze-footer" data-analyze-footer>
+        <span class="selection-line">{selected.size} selected · {displaySize(selectedSize)}</span>
+        <button type="button" class="remove-pill" on:click={requestRemoval}>remove {selected.size}</button>
+      </footer>
+    {/if}
   </div>
 
   {#if menu}
@@ -688,48 +791,53 @@
     display: flex;
     gap: 2px;
     width: 100%;
-    height: 12px;
-    border-radius: 6px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
   }
 
   .distribution-segment {
+    flex: 0 0 auto;
     height: 100%;
     padding: 0;
     border: 0;
     cursor: pointer;
-    opacity: 0.9;
+    opacity: 0.92;
     transition: opacity 120ms var(--easing);
-  }
-
-  .distribution-segment.free {
-    border: 1px solid var(--ink-hairline);
-    border-radius: 2px;
   }
 
   .distribution-segment.hovered {
     opacity: 1;
     outline: 1px solid var(--ink-text);
+    outline-offset: -1px;
   }
 
   .distribution-legend {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
 
-  .used-line {
-    color: var(--ink-text);
-    font: 11px var(--font-num);
+  .legend-name {
+    overflow: hidden;
+    max-width: 44px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .legend-item {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    min-width: 0;
     cursor: default;
   }
 
@@ -749,7 +857,8 @@
 
   .legend-item code {
     color: var(--ink-text-dim);
-    font: 11px var(--font-num);
+    font: 10px var(--font-num);
+    white-space: nowrap;
   }
 
   .treemap {
@@ -848,14 +957,15 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    min-height: 56px;
-    padding: 10px 16px;
+    min-height: 48px;
+    padding: 8px 16px;
     border: 1px solid var(--ink-hairline);
     border-radius: 14px;
-    background: rgba(20, 14, 10, 0.9);
+    background: rgba(255, 255, 255, 0.03);
   }
 
   .live-line {
+    margin: 0;
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
   }
@@ -914,6 +1024,108 @@
 
   .context-menu button:disabled {
     opacity: 0.4;
+  }
+
+  .disk-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 8px;
+  }
+
+  .disk-meter-track {
+    display: block;
+    width: 160px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .disk-meter-track > span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--screen-accent);
+  }
+
+  .disk-meter code {
+    color: var(--ink-text-dim);
+    font: 10px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .dust-list {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 14px;
+    background: rgba(10, 10, 11, 0.96);
+  }
+
+  .dust-list header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--ink-hairline);
+  }
+
+  .dust-back {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-text);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+  }
+
+  .dust-list header strong {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
+  }
+
+  .dust-rows {
+    min-height: 0;
+    padding: 6px;
+    overflow-y: auto;
+  }
+
+  .dust-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 12px var(--font-ui);
+    text-align: left;
+  }
+
+  .dust-row:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink-text);
+  }
+
+  .dust-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dust-row code {
+    font: 11px var(--font-num);
   }
 
   .analyze-error,
