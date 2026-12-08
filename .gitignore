@@ -28,7 +28,6 @@ CLAUDE.md
 skill.md
 references/
 .agent/refs/
-scripts/
 secrets/
 **/secrets/
 .env
