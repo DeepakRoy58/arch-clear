@@ -33,7 +33,6 @@
   let pendingSave = null
 
   $: visibleGroups = filterGroups(current, query)
-  $: projectRoots = current?.ProjectRoots || []
 
   function filterGroups(settings, text) {
     const needle = text.trim().toLowerCase()
@@ -60,8 +59,7 @@
         rows: [
           { key: 'reviewItems', title: 'review items', description: 'where items in the review tier go', kind: 'segmented', options: [{ value: 'trash', label: 'trash' }, { value: 'delete', label: 'delete' }] },
           { key: 'aiSessionDays', title: 'ai tool sessions', description: 'older sessions are offered for removal', kind: 'dropdown', options: [30, 60, 90, 180].map((days) => ({ value: days, label: `${days} days` })) },
-          { key: 'packageCacheKeep', title: 'package cache', description: 'newest versions kept in the pacman cache', kind: 'dropdown', options: [1, 2, 3, 5].map((count) => ({ value: count, label: `keep ${count}` })) },
-          { key: 'projectRoots', title: 'project roots', description: 'folders scanned for build artifacts', kind: 'roots' }
+          { key: 'packageCacheKeep', title: 'package cache', description: 'newest versions kept in the pacman cache', kind: 'dropdown', options: [1, 2, 3, 5].map((count) => ({ value: count, label: `keep ${count}` })) }
         ]
       },
       {
@@ -180,22 +178,6 @@
       health = await service.HealthReport()
       return status
     })
-  }
-
-  async function addRoot() {
-    if (!service?.PickFolder) return
-    try {
-      const folder = await service.PickFolder()
-      if (!folder) return
-      const roots = [...projectRoots, folder]
-      setValue('projectRoots', roots)
-    } catch (cause) {
-      error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
-    }
-  }
-
-  function removeRoot(root) {
-    setValue('projectRoots', projectRoots.filter((item) => item !== root))
   }
 
   function middleEllipsis(path) {
@@ -373,19 +355,6 @@
                       aria-label={row.title}
                       on:click={() => setValue(row.key, !valueOf(row.key))}
                     ><span></span></button>
-                  {:else if row.kind === 'roots'}
-                    <div class="roots">
-                      {#each projectRoots as root (root)}
-                        <div class="root-row">
-                          <Icon name="home" size={14} />
-                          <code title={root}>{middleEllipsis(root)}</code>
-                          <button type="button" class="icon-button" aria-label={`Remove ${root}`} on:click={() => removeRoot(root)}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                          </button>
-                        </div>
-                      {/each}
-                      <button type="button" class="quiet-button" on:click={addRoot}>add folder</button>
-                    </div>
                   {:else if row.kind === 'health'}
                     <div class="health-control">
                       <span class="status-chip" class:ok={['running', 'found', 'free'].includes(row.status)} class:bad={['missing', 'locked'].includes(row.status)}>
@@ -762,33 +731,6 @@
 
   .switch[aria-checked='true'] span {
     transform: translateX(16px);
-  }
-
-  .roots {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 260px;
-    max-width: 360px;
-  }
-
-  .root-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 40px;
-    padding: 0 8px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 10px;
-    color: var(--ink-text-dim);
-  }
-
-  .root-row code {
-    overflow: hidden;
-    flex: 1;
-    font: 11px var(--font-num);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .icon-button {

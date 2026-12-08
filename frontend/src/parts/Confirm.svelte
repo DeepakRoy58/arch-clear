@@ -48,10 +48,12 @@
   }
 
   .confirm-dialog {
+    position: relative;
     width: 560px;
     max-width: 92vw;
     max-height: 86vh;
     margin: 0;
+    overflow: auto;
     padding: 24px;
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-window);

@@ -26,16 +26,11 @@ type Service struct {
 	scanItems    func() ([]plan.Item, error)
 	executor     func() run.Executor
 	emitProgress func(run.Progress)
-	folderPicker func() (string, error)
 	analyzeStop  atomic.Bool
 	analyzeMu    sync.Mutex
 	analyzePart  FolderReport
 }
 
-// SetFolderPicker connects the native folder dialog owned by the runtime.
-func (s *Service) SetFolderPicker(picker func() (string, error)) {
-	s.folderPicker = picker
-}
 
 // CleanupPreview is a fresh, validated selection awaiting explicit confirmation.
 type CleanupPreview struct {

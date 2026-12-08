@@ -110,14 +110,6 @@ func (s *Service) OpenStateFolder() error {
 	return nil
 }
 
-// PickFolder opens the native folder picker through the runtime hook.
-func (s *Service) PickFolder() (string, error) {
-	if s.folderPicker == nil {
-		return "", errors.New("folder picker is unavailable")
-	}
-	return s.folderPicker()
-}
-
 // StatePaths reports the settings, log and data locations for the about card.
 type StatePaths struct {
 	Settings   string
