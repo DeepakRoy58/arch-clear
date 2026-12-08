@@ -16,6 +16,8 @@
   let filter = 'all'
   let search = ''
   let selectedId = ''
+  let addingToCleanup = false
+
   $: filteredPackages = packages.filter((pkg) => {
     const matchesFilter =
       filter === 'all' ||
@@ -33,7 +35,7 @@
     loading = true
     error = ''
     try {
-      if (!service?.Packages) throw new Error('The pacman inventory service is unavailable.')
+      if (!service?.Packages) throw new Error('The pacman package database is unavailable.')
       packages = await service.Packages()
       selectedId = packages[0]?.Name || ''
     } catch (cause) {
@@ -59,13 +61,18 @@
         >{option.label}<span>{filterCount(option.key)}</span></button>
       {/each}
     </div>
-    <label class="package-search">
+
+    <div class="package-search">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="10.8" cy="10.8" r="6.8"></circle>
         <path d="m16 16 5 5"></path>
       </svg>
       <input aria-label="Search packages" bind:value={search} placeholder="name or description">
-    </label>
+    </div>
+
+    <button class="add-to-cleanup-btn" style="margin-left: 16px; padding: 6px 12px; border: 1px solid var(--ink-hairline); border-radius: var(--radius-pill); background: var(--ink-card); color: var(--ink-text-dim); font: 11px var(--font-mono); text-transform: lowercase; cursor: pointer;" aria-label="add selected packages to cleanup">
+      add to cleanup
+    </button>
   </header>
 
   {#if error}
@@ -89,10 +96,12 @@
             data-package-row={pkg.Name}
             on:click={() => (selectedId = pkg.Name)}
           >
-            <span class="package-mark" aria-hidden="true"></span>
+            <span class="package-icon" aria-hidden="true">
+              <Icon name={pkg.Icon || 'package'} />
+            </span>
             <span class="package-name">
               <strong>{pkg.Name}</strong>
-              <small>{pkg.Version} · {pkg.Group || 'no group'}</small>
+              <small>{pkg.InstallReason ? pkg.InstallReason.replace(/installed/i, 'explicit') : 'explicit'}</small>
             </span>
             <span class="package-row-size">{displaySize(pkg.Size)}</span>
             {#if pkg.UpdateAvailable}
@@ -245,17 +254,18 @@
     outline: 0;
     background: transparent;
     color: var(--ink-text);
-    font: 10px var(--font-mono);
+    font: var(--font-ui);
   }
 
   .package-search input::placeholder {
     color: var(--ink-text-faint);
+    font: var(--font-ui);
   }
 
   .packages-layout {
     display: grid;
     flex: 1 1 auto;
-    grid-template-columns: minmax(340px, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(360px, 0.9fr) minmax(0, 1.1fr);
     gap: 12px;
     min-height: 0;
   }
@@ -292,7 +302,7 @@
   .package-row {
     position: relative;
     gap: 10px;
-    min-height: 56px;
+    min-height: 44px;
     padding: 8px;
     border: 1px solid transparent;
     border-radius: var(--radius-row-hover);
@@ -308,18 +318,18 @@
     background: var(--ink-card-raised);
   }
 
-  .package-mark {
-    width: 8px;
-    height: 8px;
+  .package-icon {
     flex: 0 0 auto;
-    border-radius: 2px;
-    background: var(--screen-accent);
+    width: 20px;
+    height: 20px;
+    margin-right: 8px;
+    vertical-align: middle;
   }
 
   .package-name {
     display: grid;
     flex: 1;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
   }
 

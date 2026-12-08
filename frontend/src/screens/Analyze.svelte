@@ -33,10 +33,6 @@
     return Math.max(1, Math.round((size / maxEntrySize) * 12))
   }
 
-  function tileSpan(size) {
-    return Math.min(6, Math.max(2, Math.round((size / maxEntrySize) * 6)))
-  }
-
   function entryShare(size) {
     return report?.TotalBytes > 0
       ? `${((size / report.TotalBytes) * 100).toFixed(1)}%`
@@ -83,7 +79,7 @@
       </div>
       <div class="volume-strata" role="img" aria-label={`${Math.round(usedPercent)} percent of volume used`}>
         {#each Array.from({ length: 12 }, (_, index) => index) as segment}
-          <span class:filled={segment < Math.round((usedPercent / 100) * 12)}></span>
+          <span class="strata-band-${segment}" aria-hidden="true"></span>
         {/each}
       </div>
     </section>
@@ -113,8 +109,8 @@
                 </span>
                 <strong class="strata-size">{displaySize(entry.Size)}</strong>
                 <span class="strata-band" aria-label={`${segmentCount(entry.Size)} of 12 size segments`}>
-                  {#each Array.from({ length: 12 }, (_, segment) => segment) as segment}
-                    <i class:filled={segment < segmentCount(entry.Size)} data-strata-segment></i>
+                  {#each Array.from({ length: 12 }, (_, i) => i)}
+                    <i class="strata-segment ${i < segmentCount(entry.Size) ? 'filled' : 'empty'}"></i>
                   {/each}
                 </span>
               </button>
@@ -190,27 +186,7 @@
     gap: 12px;
     min-height: 100%;
     padding-top: 8px;
-  }
-
-  .analysis-toolbar,
-  .analysis-root,
-  .analysis-actions,
-  .volume-summary,
-  .strata-heading,
-  .detail-heading,
-  .detail-facts,
-  .space-map > header,
-  .analysis-footnote {
-    display: flex;
-    align-items: center;
-  }
-
-  .analysis-toolbar,
-  .strata-heading,
-  .detail-heading,
-  .space-map > header,
-  .analysis-footnote {
-    justify-content: space-between;
+    font-family: var(--font-ui);
   }
 
   .analysis-toolbar {
@@ -295,22 +271,24 @@
 
   .volume-strata {
     display: grid;
-    flex: 1;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 4px;
-    height: 20px;
+    gap: 2px;
+    height: 18px;
+    margin-top: 8px;
   }
 
-  .volume-strata span,
-  .strata-band i {
-    border-radius: 3px;
-    background: var(--ink-card-raised);
-  }
-
-  .volume-strata span.filled,
-  .strata-band i.filled {
-    background: var(--screen-accent);
-  }
+  .volume-strata .strata-band-0 { opacity: 0; }
+  .volume-strata .strata-band-1 { opacity: 0.1; }
+  .volume-strata .strata-band-2 { opacity: 0.2; }
+  .volume-strata .strata-band-3 { opacity: 0.3; }
+  .volume-strata .strata-band-4 { opacity: 0.4; }
+  .volume-strata .strata-band-5 { opacity: 0.5; }
+  .volume-strata .strata-band-6 { opacity: 0.6; }
+  .volume-strata .strata-band-7 { opacity: 0.7; }
+  .volume-strata .strata-band-8 { opacity: 0.8; }
+  .volume-strata .strata-band-9 { opacity: 0.9; }
+  .volume-strata .strata-band-10 { opacity: 1.0; }
+  .volume-strata .strata-band-11 { opacity: 1.0; }
 
   .analysis-layout {
     display: grid;
@@ -375,7 +353,6 @@
   }
 
   .strata-index {
-    grid-row: span 2;
     color: var(--screen-accent);
     font: 10px var(--font-mono);
   }
@@ -405,70 +382,6 @@
     font-size: 10px;
   }
 
-  .strata-band {
-    display: grid;
-    grid-column: 2 / 4;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 3px;
-    height: 5px;
-  }
-
-  .strata-band i {
-    display: block;
-  }
-
-  .analysis-detail {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    overflow: hidden;
-    padding: 16px;
-  }
-
-  .detail-heading {
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .detail-heading > div {
-    display: grid;
-    gap: 5px;
-  }
-
-  .detail-heading > div > span {
-    color: var(--screen-accent);
-    font: 10px var(--font-mono);
-  }
-
-  .detail-heading h2 {
-    font-size: 20px;
-    font-weight: 500;
-  }
-
-  .detail-heading > strong {
-    color: var(--ink-text);
-    font: 16px var(--font-mono);
-    font-weight: 400;
-  }
-
-  .detail-facts {
-    gap: 24px;
-    padding: 12px 0;
-    border-top: 1px solid var(--ink-hairline);
-    border-bottom: 1px solid var(--ink-hairline);
-  }
-
-  .detail-facts > div {
-    display: grid;
-    gap: 6px;
-  }
-
-  .detail-facts strong {
-    color: var(--ink-text);
-    font: 12px var(--font-mono);
-    font-weight: 400;
-  }
-
   .space-map {
     display: grid;
     gap: 12px;
@@ -496,7 +409,7 @@
     padding: 12px;
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-row-hover);
-    background: color-mix(in srgb, var(--screen-accent) var(--tile-share), var(--ink-card));
+    background: color-mix(in srgb, var(--screen-accent) 18%, var(--ink-card));
     color: var(--ink-text);
     cursor: pointer;
     text-align: left;
@@ -543,6 +456,23 @@
   .scan-warning {
     margin: 0;
     border-color: var(--tier-review);
+  }
+
+  .strata-segment {
+    display: block;
+    width: 4px;
+    height: 14px;
+    border-radius: 2px;
+    background: var(--ink-card-raised);
+    margin: 1px 0;
+  }
+
+  .strata-segment.filled {
+    background: var(--screen-accent);
+  }
+
+  .strata-segment.empty {
+    opacity: 0.3;
   }
 
   @media (max-width: 980px) {

@@ -62,7 +62,7 @@
   --space-48: 48px;
 
   --font-ui: "inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-num: system-ui, sans-serif;
   --font-letter-spacing: 0.04em;
 
   --motion-hover: 120ms;
@@ -80,4 +80,27 @@
     animation-duration: 0ms !important;
     animation-iteration-count: 0 !important;
   }
+}
+
+/* Font reset: all interactive elements inherit --font-ui */
+input, textarea, select, button {
+  font: var(--font-ui);
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* Placeholder text inherits --font-ui */
+::placeholder {
+  font: var(--font-ui);
+  color: var(--ink-text-dim);
+}
+
+/* Numeric-only elements can use --font-num */
+.numeric-value {
+  font: var(--font-num);
+}
+
+/* Monospace only for specific data- attributes carrying paths/numbers */
+[data-data] {
+  font: var(--font-num);
 }
