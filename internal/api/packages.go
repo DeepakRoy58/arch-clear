@@ -14,6 +14,7 @@ import (
 
 	"arch-clear/internal/guard"
 	"arch-clear/internal/hostdata"
+	"arch-clear/internal/oplog"
 	"arch-clear/internal/run"
 )
 
@@ -99,6 +100,11 @@ func (s *Service) ExecutePackageRemoval(names []string, expectedHash string) (Cl
 		result.Steps = append(result.Steps, run.Progress{
 			Index: index + 1, Total: len(packages), Status: "removed", Message: pkg.Name,
 		})
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		for _, pkg := range packages {
+			_ = oplog.Append(home, oplog.Entry{Action: "uninstall", Detail: pkg.Name, Bytes: pkg.Size, Result: "removed"})
+		}
 	}
 	result.Finished = true
 	return result, nil
