@@ -102,6 +102,15 @@ func startWindow() error {
 		}
 		wailsruntime.EventsEmit(ctx, api.CleanupProgressEvent, progress)
 	})
+	service.SetFolderPicker(func() (string, error) {
+		contextMu.RLock()
+		ctx := runtimeContext
+		contextMu.RUnlock()
+		if ctx == nil {
+			return "", fmt.Errorf("folder picker: Wails runtime is not ready")
+		}
+		return wailsruntime.OpenDirectoryDialog(ctx, wailsruntime.OpenDialogOptions{Title: "choose a project folder"})
+	})
 	return wails.Run(&options.App{
 		Title:     "arch-clear",
 		Width:     1180,

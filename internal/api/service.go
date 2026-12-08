@@ -15,6 +15,7 @@ import (
 	"arch-clear/internal/scan/developer"
 	"arch-clear/internal/scan/disk"
 	"arch-clear/internal/scan/pacman"
+	"arch-clear/internal/settings"
 )
 
 // Service exposes read-only scan data and startup signals to the Wails frontend.
@@ -23,6 +24,12 @@ type Service struct {
 	scanItems    func() ([]plan.Item, error)
 	executor     func() run.Executor
 	emitProgress func(run.Progress)
+	folderPicker func() (string, error)
+}
+
+// SetFolderPicker connects the native folder dialog owned by the runtime.
+func (s *Service) SetFolderPicker(picker func() (string, error)) {
+	s.folderPicker = picker
 }
 
 // CleanupPreview is a fresh, validated selection awaiting explicit confirmation.
@@ -50,7 +57,11 @@ func NewService(logStage func(string)) *Service {
 			if run.IsDemoMode() {
 				return run.NewDemoPlanExecutor()
 			}
-			return run.NewPlanExecutor()
+			trashReview := true
+			if current, err := settings.Load(); err == nil {
+				trashReview = current.ReviewItems == "trash"
+			}
+			return run.NewConfiguredPlanExecutor(trashReview)
 		},
 	}
 }
@@ -98,7 +109,11 @@ func (s *Service) Scan() ([]plan.Item, error) {
 		return s.scanItems()
 	}
 	items := make([]plan.Item, 0)
-	pacmanItems, err := pacman.ScanCache()
+	current, settingsErr := settings.Load()
+	if settingsErr != nil {
+		current = settings.Defaults()
+	}
+	pacmanItems, err := pacman.ScanCacheKeep(current.PackageCacheKeep)
 	if err != nil {
 		return nil, fmt.Errorf("scan package cache: %w", err)
 	}
@@ -113,6 +128,11 @@ func (s *Service) Scan() ([]plan.Item, error) {
 		return nil, fmt.Errorf("scan developer caches: %w", err)
 	}
 	items = append(items, developerItems...)
+	sessionItems, err := developer.ScanAISessions(current.AISessionDays)
+	if err != nil {
+		return nil, fmt.Errorf("scan ai sessions: %w", err)
+	}
+	items = append(items, sessionItems...)
 	return items, nil
 }
 

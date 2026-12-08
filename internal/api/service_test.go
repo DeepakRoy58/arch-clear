@@ -8,6 +8,7 @@ import (
 
 	"arch-clear/internal/plan"
 	"arch-clear/internal/run"
+	"arch-clear/internal/settings"
 )
 
 func TestScanWithoutHomeDoesNotLogScanStarted(t *testing.T) {
@@ -223,5 +224,28 @@ func TestDemoCleanupSkipsWithoutRemovingFixture(t *testing.T) {
 	}
 	if run.HelperEnabled() {
 		t.Fatal("helper must not start in demo mode")
+	}
+}
+
+func TestExecutorFollowsReviewItemSetting(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+	for _, action := range []string{"trash", "delete"} {
+		current, err := settings.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		current.ReviewItems = action
+		if err := settings.Save(current); err != nil {
+			t.Fatal(err)
+		}
+		executor, ok := NewService(nil).executor().(*run.PlanExecutor)
+		if !ok {
+			t.Fatalf("%s executor is not a plan executor", action)
+		}
+		if got := executor.TrashReview; got != (action == "trash") {
+			t.Fatalf("review action %s gave TrashReview=%t", action, got)
+		}
 	}
 }

@@ -51,10 +51,11 @@
   --tint-status-bottom: #060708;
   --tint-status-glow: rgba(255, 255, 255, 0.045);
   --tint-status-accent: #CDBF63;
-  --tint-history-settings-top: #111214;
-  --tint-history-settings-bottom: #060708;
-  --tint-history-settings-glow: rgba(255, 255, 255, 0.045);
+  --tint-history-settings-top: #1B1C20;
+  --tint-history-settings-bottom: #121316;
+  --tint-history-settings-glow: rgba(185, 182, 174, 0.08);
   --tint-history-settings-accent: #B9B6AE;
+  --accent-soft: rgba(185, 182, 174, 0.16);
 
   --tier-safe-accent: #8DB4E6;
   --tier-review: #D9A441;
@@ -104,6 +105,8 @@ input, textarea, select, button {
   font: var(--font-ui);
   letter-spacing: inherit;
   color: inherit;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 /* Placeholder text inherits --font-ui */
