@@ -32,6 +32,36 @@ func TestIsProtectedUsesPathComponents(t *testing.T) {
 	}
 }
 
+func TestSandboxHomeRequiresTempMarker(t *testing.T) {
+	root, err := os.MkdirTemp("", "arch-clear-sandbox-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+
+	if _, err := SandboxHome(root); err == nil {
+		t.Fatal("sandbox without marker must be refused")
+	}
+	if err := os.WriteFile(filepath.Join(root, ".arch-clear-sandbox"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SandboxHome(root)
+	if err != nil {
+		t.Fatalf("sandbox with marker: %v", err)
+	}
+	if got != root {
+		t.Fatalf("sandbox = %q, want %q", got, root)
+	}
+
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, ".arch-clear-sandbox"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SandboxHome(filepath.Join(os.Getenv("HOME"), "not-temp")); err == nil {
+		t.Fatal("sandbox outside the temp directory must be refused")
+	}
+}
+
 func TestValidatePathReturnsRelativeChild(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "cache", "entry")

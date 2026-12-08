@@ -228,6 +228,38 @@ func isSameOrChild(path, root string) bool {
 	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
 }
 
+// SandboxHome validates an ARCH_CLEAR_HOME override and returns the confined root.
+// The directory must live under the system temp directory and carry the marker file.
+func SandboxHome(path string) (string, error) {
+	if path == "" {
+		return "", ErrInvalidPath
+	}
+	clean := filepath.Clean(path)
+	if !filepath.IsAbs(clean) || clean != path {
+		return "", fmt.Errorf("%w: sandbox path must be absolute and clean", ErrInvalidPath)
+	}
+	tempRoot := filepath.Clean(os.TempDir())
+	if !isSameOrChild(clean, tempRoot) || clean == tempRoot {
+		return "", fmt.Errorf("%w: sandbox path must be inside %s", ErrOutsideRoot, tempRoot)
+	}
+	info, err := os.Lstat(clean)
+	if err != nil {
+		return "", fmt.Errorf("%w: inspect sandbox: %w", ErrInvalidPath, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return "", fmt.Errorf("%w: sandbox must be a real directory", ErrInvalidPath)
+	}
+	marker := filepath.Join(clean, ".arch-clear-sandbox")
+	markerInfo, err := os.Lstat(marker)
+	if err != nil {
+		return "", fmt.Errorf("%w: sandbox marker is missing", ErrInvalidPath)
+	}
+	if !markerInfo.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: sandbox marker is not a file", ErrInvalidPath)
+	}
+	return clean, nil
+}
+
 // GetForkedPaths detects executable paths that resolve to the requested path.
 func GetForkedPaths(path string) ([][]string, error) {
 	var results [][]string
