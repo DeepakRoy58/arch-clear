@@ -33,6 +33,10 @@
     return Math.max(1, Math.round((size / maxEntrySize) * 12))
   }
 
+  function tileSpan(size) {
+    return Math.max(1, Math.min(4, Math.round((size / maxEntrySize) * 4)))
+  }
+
   function entryShare(size) {
     return report?.TotalBytes > 0
       ? `${((size / report.TotalBytes) * 100).toFixed(1)}%`
@@ -109,7 +113,7 @@
                 </span>
                 <strong class="strata-size">{displaySize(entry.Size)}</strong>
                 <span class="strata-band" aria-label={`${segmentCount(entry.Size)} of 12 size segments`}>
-                  {#each Array.from({ length: 12 }, (_, i) => i)}
+                  {#each Array.from({ length: 12 }, (_, i) => i) as i}
                     <i class="strata-segment ${i < segmentCount(entry.Size) ? 'filled' : 'empty'}"></i>
                   {/each}
                 </span>
