@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
   import { displaySize } from '../displaySize'
+  import Icon from '../icons/Icon.svelte'
 
   export let service
 
@@ -186,7 +187,7 @@
     {#each metrics as metric (metric.key)}
       <article class="status-card" data-status-card={metric.key}>
         <header class="status-card-heading">
-          <span class="status-indicator" aria-hidden="true"></span>
+          <span class="status-indicator" aria-hidden="true"><Icon name={metric.key} size={14} /></span>
           <h2>{metric.label}</h2>
           <span class="status-meta">{metric.meta}</span>
         </header>
@@ -226,7 +227,7 @@
         {#each processes as process (process.PID)}
           <tr data-process-row={process.Name}>
             <th scope="row">
-              <span class="process-dot" aria-hidden="true"></span>
+              <span class="process-dot" aria-hidden="true"><Icon name="processes" size={11} /></span>
               {process.Name}
             </th>
             <td>{displaySize(process.MemoryBytes)}</td>
@@ -298,13 +299,19 @@
     text-transform: lowercase;
   }
 
-  .status-indicator,
-  .process-dot {
+  .status-indicator {
+    display: inline-flex;
     flex: 0 0 auto;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--screen-accent);
+    align-items: center;
+    justify-content: center;
+    color: var(--screen-accent);
+  }
+
+  .process-dot {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    color: var(--screen-accent);
   }
 
   .status-meta {
@@ -450,12 +457,13 @@
   }
 
   .process-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
+    display: inline-flex;
+    width: auto;
+    height: auto;
     margin-right: 8px;
-    vertical-align: 1px;
-    opacity: 0.75;
+    color: var(--screen-accent);
+    vertical-align: -1px;
+    opacity: 0.85;
   }
 
   .process-cpu {

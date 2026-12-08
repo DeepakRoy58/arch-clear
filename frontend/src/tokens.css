@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 :root {
   --ink-text: #F2F0EB;
   --ink-text-dim: rgba(242, 240, 235, 0.58);
@@ -61,8 +77,9 @@
   --space-32: 32px;
   --space-48: 48px;
 
-  --font-ui: "inter", system-ui, sans-serif;
-  --font-num: system-ui, sans-serif;
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-num: "JetBrains Mono", ui-monospace, monospace;
   --font-letter-spacing: 0.04em;
 
   --motion-hover: 120ms;
