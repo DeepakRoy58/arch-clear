@@ -407,13 +407,21 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('[data-clean-section="review"] [data-clean-row]').length === 2)
   const bar = await page.evaluate(() => {
     const segments = [...document.querySelectorAll('.tier-segment')].map((node) => getComputedStyle(node).backgroundColor)
-    const dots = [...document.querySelectorAll('.tier-legend li')].map((node) => getComputedStyle(node.querySelector('.tier-swatch')).backgroundColor)
-    return { segments, dots, reviewDot: getComputedStyle(document.querySelector('[data-clean-section="review"] .group-dot')).backgroundColor }
+    return {
+      segments,
+      legendTicks: document.querySelectorAll('.tier-legend .tier-tick svg').length,
+      headerTicks: document.querySelectorAll('[data-clean-section] .group-check-icon svg').length,
+      dots: document.querySelectorAll('.tier-swatch, .group-dot').length
+    }
   })
   assert.equal(bar.segments.length, 1, 'only non-zero categories get a segment')
-  assert.equal(bar.segments[0], 'rgb(251, 191, 36)', 'the review segment uses the review token')
-  assert.equal(bar.dots[1], bar.segments[0], 'the legend dot matches the segment')
-  assert.equal(bar.reviewDot, bar.segments[0], 'the header dot matches the segment')
+  assert.equal(bar.segments[0], 'rgb(226, 212, 172)', 'the review segment uses the light review token')
+  assert.equal(bar.legendTicks, 3, 'the legend uses tick icons')
+  assert.equal(bar.headerTicks, 3, 'the headers use tick icons')
+  assert.equal(bar.dots, 0, 'no colour dots remain')
+  await page.locator('.tier-segment').first().hover()
+  await delay(200)
+  assert.equal(await page.locator('.bar-tooltip').count(), 0, 'hovering a segment must not show a pill')
   await reviewCheck.uncheck()
   assert.equal(await page.locator('.selection-count').innerText(), '0 selected', 'the review tick must clear its items')
 

@@ -135,7 +135,7 @@
     }
   }
 
-  const sectionDefaults = { safe: false, review: true, risk: true }
+  const sectionDefaults = { safe: true, review: true, risk: true }
   let openSections = {}
   let hoveredSegment = ''
   let pulseKey = ''
@@ -255,17 +255,10 @@
         {/if}
       {/each}
     </div>
-    {#if hoveredSegment}
-      {@const hoveredGroup = groups.find((group) => group.key === hoveredSegment)}
-      {@const hoveredIndex = groupDefinitions.findIndex((group) => group.key === hoveredSegment)}
-      <span class="bar-tooltip" role="status">
-        {hoveredGroup.title} · {displaySize(tierTotals[hoveredIndex])} · {sharePercent(tierTotals[hoveredIndex])} · {hoveredGroup.items.length} items
-      </span>
-    {/if}
     <ul class="tier-legend">
       {#each groupDefinitions as group, index}
-        <li class={group.key} class:hovered={hoveredSegment === group.key}>
-          <span class="tier-swatch"></span>
+        <li class={group.key}>
+          <span class="tier-tick" aria-hidden="true"><Icon name="check" size={12} /></span>
           <span class="tier-title">{group.title}</span>
           <span class="tier-size">{displaySize(tierTotals[index])}</span>
           <span class="tier-share">{sharePercent(tierTotals[index])}</span>
@@ -300,7 +293,7 @@
           {:else}
             <span class="chevron-slot" aria-hidden="true"></span>
           {/if}
-          <span class={`group-dot ${group.key}`} aria-hidden="true"></span>
+          <span class="group-check-icon" aria-hidden="true"><Icon name="check" size={12} /></span>
           <h2>{group.title}</h2>
           <span class="group-count">{group.items.length}</span>
           <span class="visually-hidden">toggle {group.title} section</span>
@@ -488,18 +481,9 @@
     font: 11px var(--font-ui);
   }
 
-  .tier-swatch {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-  }
-
-  .tier-legend li.safe .tier-swatch { background: var(--cat-safe); }
-  .tier-legend li.review .tier-swatch { background: var(--cat-review); }
-  .tier-legend li.risk .tier-swatch { background: var(--cat-risk); }
-
-  .tier-legend li.hovered {
-    color: var(--ink-text);
+  .tier-tick {
+    display: inline-flex;
+    color: #F7F8F8;
   }
 
   .tier-title {
@@ -611,15 +595,10 @@
     width: 28px;
   }
 
-  .group-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+  .group-check-icon {
+    display: inline-flex;
+    color: #F7F8F8;
   }
-
-  .group-dot.safe { background: var(--cat-safe); }
-  .group-dot.review { background: var(--cat-review); }
-  .group-dot.risk { background: var(--cat-risk); }
 
   .group-heading h2 {
     margin: 0;
@@ -656,7 +635,16 @@
     display: grid;
     grid-template-rows: 0fr;
     overflow: hidden;
-    transition: grid-template-rows 200ms var(--easing);
+    transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .group-body-inner {
+    opacity: 0;
+    transition: opacity 200ms var(--easing) 40ms;
+  }
+
+  .group-body.open .group-body-inner {
+    opacity: 1;
   }
 
   .group-body.open {
