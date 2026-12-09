@@ -511,6 +511,16 @@ try {
   await page.waitForSelector('[data-app-row]')
   assert.equal(await page.locator('[data-app-row]').count(), 2)
   assert.equal(await page.locator('[data-app-row] .source-chip').count(), 2, 'every app row shows a source chip')
+  const rowBoxes = await page.locator('[data-app-row]').evaluateAll((nodes) => nodes.map((node) => {
+    const box = node.getBoundingClientRect()
+    return { top: box.top, height: box.height }
+  }))
+  assert.ok(rowBoxes.every((box) => Math.abs(box.height - 70) < 1), `closed app rows must be 70 px: ${rowBoxes.map((box) => box.height)}`)
+  for (let index = 1; index < rowBoxes.length; index += 1) {
+    assert.ok(Math.abs(rowBoxes[index].top - rowBoxes[index - 1].top - 70) < 1, 'consecutive rows must be exactly 70 px apart')
+  }
+  const headPadding = await page.locator('[data-testid="app-head"]').first().evaluate((node) => parseFloat(getComputedStyle(node).paddingLeft))
+  assert.equal(headPadding, 32, 'row content must be padded 32 px')
   assert.equal(await page.locator('.app-icon img').count(), 1, 'resolved desktop icons must render as images')
   const iconBox = await page.locator('.app-icon').first().boundingBox()
   const checkboxBox = await page.locator('.app-checkbox').first().boundingBox()

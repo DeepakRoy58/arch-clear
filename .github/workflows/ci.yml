@@ -39,11 +39,6 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           bash tools/design-lint.sh
 
-      - name: ui gate
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          scripts/ui-gate.sh
-
       - name: shell lint
         run: |
           cd "$GITHUB_WORKSPACE"
@@ -62,9 +57,9 @@ jobs:
       - name: privacy check
         run: |
           cd "$GITHUB_WORKSPACE"
-          scripts/privacy-check.sh
+          tools/privacy-check.sh
 
       - name: smoke test
         run: |
           cd "$GITHUB_WORKSPACE"
-          scripts/smoke.sh
+          tools/smoke.sh

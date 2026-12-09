@@ -1,7 +1,8 @@
 # Kubai Icons Manifest
 
 Vendorized from https://icons.kubai.design/ and inlined in `Icon.svelte` as
-currentColor paths. The component draws 1.6px strokes at a 24px grid and uses
+currentColor paths. Only `logo.svg` and `nav-disc.svg` remain as files, the ui
+icons have no separate svg files. The component draws 1.6px strokes at a 24px grid and uses
 the `--font-ui` interface scale.
 
 | name | use |
