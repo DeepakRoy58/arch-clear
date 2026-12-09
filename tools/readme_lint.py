@@ -137,7 +137,7 @@ def main():
         "flag --version": "--version" in commands,
         "env ARCH_CLEAR_DEMO": "ARCH_CLEAR_DEMO" in commands,
         "env ARCH_CLEAR_HOME": "ARCH_CLEAR_HOME" in commands,
-        "script sandbox.sh": os.path.exists(os.path.join(ROOT, "scripts/sandbox.sh")),
+        "sandbox marker": ".arch-clear-sandbox" in commands,
         "npm test:preview": "test:preview" in commands,
         "npm test:e2e": "test:e2e" in commands,
         "npm test:controls": "test:controls" in commands,
