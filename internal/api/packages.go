@@ -237,6 +237,26 @@ func removalHash(selection removalSelection) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// PackageFiles counts the files owned by an installed package.
+func (s *Service) PackageFiles(name string) (int, error) {
+	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n/\\") {
+		return 0, fmt.Errorf("invalid package name %q", name)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	output, err := runCommand(ctx, "pacman", "-Ql", name)
+	if err != nil {
+		return 0, commandError("list package files", output, err)
+	}
+	count := 0
+	for _, line := range strings.Split(string(output), "\n") {
+		if strings.TrimSpace(line) != "" {
+			count++
+		}
+	}
+	return count, nil
+}
+
 // WhyChain returns the shortest chain from a package up to an explicit one.
 // The first element is the package itself. An orphan returns just itself.
 func WhyChain(name string, packages []hostdata.Package) ([]string, string) {

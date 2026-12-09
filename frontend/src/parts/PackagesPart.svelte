@@ -30,6 +30,29 @@
   let acked = false
   let sortKey = 'name'
   let sortDir = 1
+  let fileCounts = {}
+  let fileTimer = null
+  const ROW_HEIGHT = 52
+  let listElement
+  let scrollTop = 0
+  let viewportHeight = 600
+
+  $: windowStart = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 4)
+  $: windowCount = Math.ceil(viewportHeight / ROW_HEIGHT) + 9
+  $: windowEnd = Math.min(sortedPackages.length, windowStart + windowCount)
+  $: windowRows = sortedPackages.slice(windowStart, windowEnd)
+
+  function loadFileCount(name) {
+    if (!name || fileCounts[name] !== undefined || !service?.PackageFiles) return
+    if (fileTimer) clearTimeout(fileTimer)
+    fileTimer = setTimeout(async () => {
+      try {
+        fileCounts = { ...fileCounts, [name]: await service.PackageFiles(name) }
+      } catch {
+        fileCounts = { ...fileCounts, [name]: -1 }
+      }
+    }, 200)
+  }
 
   const protectedNames = new Set(['base', 'linux', 'linux-lts', 'pacman', 'glibc', 'systemd', 'filesystem', 'coreutils', 'bash', 'polkit'])
 
@@ -121,8 +144,9 @@
     }
   }
 
-  $: sortedPackages = sortRows(filteredPackages)
+  $: sortedPackages = sortRows(filteredPackages, sortKey, sortDir)
   $: whyChain = selectedPackage ? whyInstalled(selectedPackage, packages) : { chain: [], note: '' }
+  $: loadFileCount(selectedPackage?.Name || '')
 
   $: filteredPackages = packages.filter((pkg) => {
     const matchesFilter =
@@ -150,6 +174,46 @@
     } finally {
       loading = false
     }
+  }
+
+  function sortRows(list, sortKey, sortDir) {
+    const sorted = [...list]
+    sorted.sort((left, right) => {
+      let order = 0
+      if (sortKey === 'size') order = left.Size - right.Size
+      else if (sortKey === 'needed') order = (left.RequiredBy?.length || 0) - (right.RequiredBy?.length || 0)
+      else order = left.Name.localeCompare(right.Name)
+      return order * sortDir
+    })
+    return sorted
+  }
+
+  function setSort(key) {
+    if (sortKey === key) sortDir = -sortDir
+    else {
+      sortKey = key
+      sortDir = key === 'name' ? 1 : -1
+    }
+  }
+
+  function whyInstalled(target, list) {
+    const byName = new Map(list.map((pkg) => [pkg.Name, pkg]))
+    if (target.InstallReason === 'explicit') return { chain: [target.Name], note: 'installed by you' }
+    const queue = [{ name: target.Name, path: [target.Name] }]
+    const seen = new Set([target.Name])
+    while (queue.length) {
+      const current = queue.shift()
+      const pkg = byName.get(current.name)
+      for (const parent of pkg?.RequiredBy || []) {
+        const next = byName.get(parent)
+        if (!next || seen.has(parent)) continue
+        const path = [...current.path, parent]
+        if (next.InstallReason === 'explicit') return { chain: path, note: '' }
+        seen.add(parent)
+        queue.push({ name: parent, path })
+      }
+    }
+    return { chain: [target.Name], note: 'nothing needs it' }
   }
 
   onMount(loadPackages)
@@ -190,10 +254,18 @@
     <aside class="package-list" aria-label="packages">
       <header class="package-list-heading">
         <span>{filteredPackages.length} packages</span>
-        <span>name · version · size</span>
+        <span class="sort-headers" data-sort-headers>
+          {#each [{ key: 'name', label: 'name' }, { key: 'size', label: 'size' }, { key: 'needed', label: 'needed by' }] as column (column.key)}
+            <button type="button" class:active={sortKey === column.key} on:click={() => setSort(column.key)}>
+              {column.label}{sortKey === column.key ? (sortDir === 1 ? ' ↑' : ' ↓') : ''}
+            </button>
+          {/each}
+        </span>
       </header>
-      <div class="package-list-rows">
-        {#each filteredPackages as pkg (pkg.Name)}
+      <div class="package-list-rows" bind:this={listElement} on:scroll={(event) => (scrollTop = event.currentTarget.scrollTop)}>
+        <div class="package-spacer" style={`height: ${sortedPackages.length * ROW_HEIGHT}px`}>
+        <div class="package-window" style={`transform: translateY(${windowStart * ROW_HEIGHT}px);`}>
+        {#each windowRows as pkg (pkg.Name)}
           <button
             type="button"
             class="package-row"
@@ -209,6 +281,7 @@
               <strong>{pkg.Name}</strong>
               <small>{pkg.InstallReason || 'not reported'}</small>
             </span>
+            <span class="package-needed" data-needed-by>needed by {pkg.RequiredBy?.length || 0}</span>
             <span class="package-row-size">{displaySize(pkg.Size)}</span>
             {#if pkg.UpdateAvailable}
               <span class="package-state update">update</span>
@@ -217,6 +290,8 @@
             {/if}
           </button>
         {/each}
+        </div>
+        </div>
         {#if !filteredPackages.length}
           <p class="package-empty">No packages match this filter.</p>
         {/if}
@@ -238,6 +313,7 @@
         <div class="package-facts">
           <div><span>installed version</span><strong>{selectedPackage.Version}</strong></div>
           <div><span>installed size</span><strong>{displaySize(selectedPackage.Size)}</strong></div>
+          <div><span>files</span><strong>{fileCounts[selectedPackage.Name] === undefined ? '…' : fileCounts[selectedPackage.Name] < 0 ? 'no access' : fileCounts[selectedPackage.Name]}</strong></div>
           <div><span>install reason</span><strong>{selectedPackage.InstallReason || 'not reported'}</strong></div>
           <div><span>state</span><strong>{selectedPackage.UpdateAvailable ? `update to ${selectedPackage.UpdateVersion}` : selectedPackage.Orphan ? 'unrequired dependency' : 'installed'}</strong></div>
         </div>
@@ -464,6 +540,7 @@
     display: grid;
     align-content: start;
     gap: 4px;
+    padding-right: 16px;
     overflow-y: auto;
   }
 

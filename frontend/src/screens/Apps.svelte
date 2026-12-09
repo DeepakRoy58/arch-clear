@@ -367,7 +367,12 @@
               </span>
               <span class="app-copy">
                 <strong>{app.Name}</strong>
-                <span>{[app.Version, app.Size ? displaySize(app.Size) : ''].filter(Boolean).join(' · ') || app.Source}</span>
+                <span class="app-meta">
+                  {[app.Version, app.Size ? displaySize(app.Size) : ''].filter(Boolean).join(' · ')}
+                  {#each app.Sources || [app.Source] as source (source)}
+                    <span class="source-chip">{source === 'user' ? 'user entry' : source}</span>
+                  {/each}
+                </span>
               </span>
             </button>
             {#if expandedId === app.ID}
@@ -451,8 +456,9 @@
       {#if notice}
         <span class="apps-notice" role="status">{notice}</span>
       {/if}
-      {#if !onlyCacheRows}
+      {#if expandedId && detail}
         <button type="button" class="footer-chip" on:click={tickDataRows}>also remove data</button>
+        <button type="button" class="footer-chip" on:click={cachesOnly}>only caches</button>
       {/if}
       <button type="button" class="footer-chip" on:click={clearSelection}>clear selection</button>
       <button type="button" class="remove-pill" on:click={requestRemoval}>{pillLabel}</button>
@@ -668,6 +674,21 @@
     font: 600 14px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .app-copy .app-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .source-chip {
+    padding: 1px 6px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 999px;
+    color: var(--ink-text-dim);
+    font: 9px var(--font-ui);
+    text-transform: lowercase;
   }
 
   .app-copy span {

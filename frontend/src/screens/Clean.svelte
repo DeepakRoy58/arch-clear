@@ -121,14 +121,14 @@
     }
   }
 
-  function groupState(group) {
-    const count = group.items.filter((item) => selectedPaths.includes(item.path)).length
+  function groupState(group, selected) {
+    const count = group.items.filter((item) => selected.includes(item.path)).length
     if (count === 0) return 'empty'
     return count === group.items.length ? 'all' : 'some'
   }
 
   function toggleGroup(group) {
-    const all = groupState(group) === 'all'
+    const all = groupState(group, selectedPaths) === 'all'
     for (const item of group.items) {
       const selected = selectedPaths.includes(item.path)
       if ((all && selected) || (!all && !selected)) onToggle(item.path)
@@ -199,7 +199,7 @@
   let riskArmed = false
 
   function toggleRiskGroup(group) {
-    if (groupState(group) === 'all') {
+    if (groupState(group, selectedPaths) === 'all') {
       toggleGroup(group)
       riskArmed = false
       return
@@ -314,16 +314,16 @@
               type="checkbox"
               class="group-check"
               aria-label={`select all ${group.title} items`}
-              checked={groupState(group) === 'all'}
+              checked={groupState(group, selectedPaths) === 'all'}
               disabled={!group.items.length}
-              use:indeterminate={groupState(group) === 'some'}
+              use:indeterminate={groupState(group, selectedPaths) === 'some'}
               on:change={() => group.key === 'risk' ? toggleRiskGroup(group) : toggleGroup(group)}
               on:click|stopPropagation
             />
-            <span class="check-box" class:checked={groupState(group) === 'all'} class:mixed={groupState(group) === 'some'} aria-hidden="true">
-              {#if groupState(group) === 'all'}
+            <span class="check-box" class:checked={groupState(group, selectedPaths) === 'all'} class:mixed={groupState(group, selectedPaths) === 'some'} aria-hidden="true">
+              {#if groupState(group, selectedPaths) === 'all'}
                 <Icon name="check" size={11} />
-              {:else if groupState(group) === 'some'}
+              {:else if groupState(group, selectedPaths) === 'some'}
                 <span class="dash"></span>
               {/if}
             </span>
