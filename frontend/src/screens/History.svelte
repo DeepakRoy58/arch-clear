@@ -161,8 +161,11 @@
   }
 
   .history-chart {
+    box-sizing: border-box;
+    width: 100%;
     height: 72px;
     padding: 10px 14px;
+    overflow: hidden;
     border: 1px solid var(--ink-hairline);
     border-radius: 10px;
     background: var(--ink-card);
