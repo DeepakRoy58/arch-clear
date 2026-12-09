@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -235,6 +237,62 @@ func removalHash(selection removalSelection) string {
 	sort.Strings(lines)
 	digest := sha256.Sum256([]byte("v1\n" + strings.Join(lines, "\n")))
 	return hex.EncodeToString(digest[:])
+}
+
+// runHelper sends one payload to the privileged helper through pkexec.
+var runHelper = func(payload []byte) error {
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find executable: %w", err)
+	}
+	command := exec.Command("pkexec", executable, "helper")
+	command.Stdin = bytes.NewReader(payload)
+	command.Env = append(os.Environ(), "LC_ALL=C")
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			message = err.Error()
+		}
+		return fmt.Errorf("helper failed: %s", strings.ToLower(message))
+	}
+	return nil
+}
+
+// MarkPackage changes the install reason of an installed package through the helper.
+func (s *Service) MarkPackage(name string, asDependency bool) error {
+	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n/\\") {
+		return fmt.Errorf("invalid package name %q", name)
+	}
+	if guard.IsCritical(name) {
+		return fmt.Errorf("refuse to change critical package %s", name)
+	}
+	installed, err := installedPackages()
+	if err != nil {
+		return fmt.Errorf("read installed packages: %w", err)
+	}
+	found := false
+	for _, pkg := range installed {
+		if pkg.Name == name {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("package %s is not installed", name)
+	}
+	if run.IsDemoMode() {
+		return errors.New("demo mode, nothing is changed")
+	}
+	if _, err := lookPath("pkexec"); err != nil {
+		return errors.New("pkexec is unavailable; install polkit to change package state")
+	}
+	payload, err := json.Marshal(run.HelperPlan{Operation: "mark", Names: []string{name}, AsDeps: asDependency})
+	if err != nil {
+		return fmt.Errorf("encode helper plan: %w", err)
+	}
+	return runHelper(payload)
 }
 
 // PackageFiles counts the files owned by an installed package.

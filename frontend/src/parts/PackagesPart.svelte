@@ -28,6 +28,22 @@
   let lockReason = ''
   let notice = ''
   let acked = false
+  let markChip = ''
+
+  async function markReason() {
+    if (!selectedPackage || !service?.MarkPackage) return
+    const asDependency = selectedPackage.InstallReason === 'explicit'
+    markChip = ''
+    try {
+      await service.MarkPackage(selectedPackage.Name, asDependency)
+      packages = packages.map((pkg) => pkg.Name === selectedPackage.Name
+        ? { ...pkg, InstallReason: asDependency ? 'dependency' : 'explicit' }
+        : pkg)
+      markChip = 'done'
+    } catch (cause) {
+      markChip = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    }
+  }
   let sortKey = 'name'
   let sortDir = 1
   let fileCounts = {}
@@ -303,7 +319,11 @@
         <header class="package-detail-heading">
           <div class="detail-top">
             <span class="package-repository">{selectedPackage.Group || 'no package group'} · pacman</span>
-            <button type="button" class="remove-button" disabled={removeDisabled} title={protectedPackage ? 'protected, cannot be removed' : lockReason || 'remove this package'} on:click={openConfirm}>remove</button>
+            <span class="detail-actions">
+              <button type="button" class="mark-button" on:click={markReason}>{selectedPackage.InstallReason === 'explicit' ? 'mark as dependency' : 'mark as explicit'}</button>
+              {#if markChip}<span class="mark-chip">{markChip}</span>{/if}
+              <button type="button" class="remove-button" disabled={removeDisabled} title={protectedPackage ? 'protected, cannot be removed' : lockReason || 'remove this package'} on:click={openConfirm}>remove</button>
+            </span>
           </div>
           {#if protectedPackage}<p class="protected-note">protected, cannot be removed</p>{:else if lockReason}<p class="protected-note">{lockReason}</p>{/if}
           <h2>{selectedPackage.Name}</h2>
@@ -778,6 +798,33 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .detail-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mark-button {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .mark-button:hover {
+    color: var(--ink-text);
+  }
+
+  .mark-chip {
+    color: var(--ok);
+    font: 10px var(--font-ui);
   }
 
   .remove-button,

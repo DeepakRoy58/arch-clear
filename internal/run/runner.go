@@ -167,15 +167,34 @@ func (pe *PlanExecutor) removeWithHelper(item plan.Item) (string, string) {
 }
 
 // HelperPlan is the payload accepted by the privileged helper.
+// Operation is empty or "remove" for a removal plan, or "mark" to change the
+// install reason of Names.
 type HelperPlan struct {
-	Items []plan.Item
+	Operation string
+	Items     []plan.Item
+	Names     []string
+	AsDeps    bool
 }
 
-// RemoveAsHelper validates and removes system cache paths supplied on stdin.
+// helperRun runs one privileged command and is replaced in tests.
+var helperRun = func(name string, args ...string) ([]byte, error) {
+	command := exec.Command(name, args...)
+	command.Env = append(os.Environ(), "LC_ALL=C")
+	return command.CombinedOutput()
+}
+
+// RemoveAsHelper validates and removes system cache paths supplied on stdin,
+// or marks the install reason of the requested packages.
 func RemoveAsHelper(input []byte) error {
 	var payload HelperPlan
 	if err := json.Unmarshal(input, &payload); err != nil {
 		return fmt.Errorf("decode helper plan: %w", err)
+	}
+	if payload.Operation == "mark" {
+		return markAsHelper(payload)
+	}
+	if payload.Operation != "" && payload.Operation != "remove" {
+		return fmt.Errorf("helper refuses operation %q", payload.Operation)
 	}
 	p := plan.PlanFromItems(payload.Items)
 	if err := p.Validate(); err != nil {
@@ -192,6 +211,30 @@ func RemoveAsHelper(input []byte) error {
 		if err := os.RemoveAll(filepath.Join("/var/cache/pacman/pkg", relative)); err != nil {
 			return fmt.Errorf("helper remove: %w", err)
 		}
+	}
+	return nil
+}
+
+func markAsHelper(payload HelperPlan) error {
+	if len(payload.Names) == 0 {
+		return errors.New("helper mark needs at least one package")
+	}
+	for _, name := range payload.Names {
+		if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n/\\") {
+			return fmt.Errorf("helper refuses package name %q", name)
+		}
+		if guard.IsCritical(name) {
+			return fmt.Errorf("helper refuses critical package %s", name)
+		}
+	}
+	reason := "--asexplicit"
+	if payload.AsDeps {
+		reason = "--asdeps"
+	}
+	args := append([]string{"-D", reason}, payload.Names...)
+	output, err := helperRun("pacman", args...)
+	if err != nil {
+		return fmt.Errorf("helper mark: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 	return nil
 }

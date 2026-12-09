@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
 	"arch-clear/internal/hostdata"
+	"arch-clear/internal/run"
 )
 
 func withPackageFixture(t *testing.T, packages []hostdata.Package) {
@@ -212,5 +214,49 @@ func TestWhyChainWalksToAnExplicitPackage(t *testing.T) {
 	}
 	if chain, _ := WhyChain("loop-a", packages); len(chain) != 1 {
 		t.Fatalf("a cycle must not loop: %v", chain)
+	}
+}
+
+func TestMarkPackageSendsTheHelperPlan(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{{Name: "ffmpeg", Size: 10}})
+	previous := runHelper
+	var got run.HelperPlan
+	runHelper = func(payload []byte) error {
+		return json.Unmarshal(payload, &got)
+	}
+	t.Cleanup(func() { runHelper = previous })
+	previousLook := lookPath
+	lookPath = func(string) (string, error) { return "/usr/bin/pkexec", nil }
+	t.Cleanup(func() { lookPath = previousLook })
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+
+	if err := NewService(nil).MarkPackage("ffmpeg", true); err != nil {
+		t.Fatalf("MarkPackage: %v", err)
+	}
+	if got.Operation != "mark" || len(got.Names) != 1 || got.Names[0] != "ffmpeg" || !got.AsDeps {
+		t.Fatalf("helper plan = %+v", got)
+	}
+}
+
+func TestMarkPackageRefusesCriticalAndUnknown(t *testing.T) {
+	withPackageFixture(t, []hostdata.Package{{Name: "ffmpeg", Size: 10}})
+	called := false
+	previous := runHelper
+	runHelper = func([]byte) error {
+		called = true
+		return nil
+	}
+	t.Cleanup(func() { runHelper = previous })
+	t.Setenv("ARCH_CLEAR_DEMO", "0")
+
+	service := NewService(nil)
+	if err := service.MarkPackage("linux", true); err == nil {
+		t.Fatal("a critical package was accepted")
+	}
+	if err := service.MarkPackage("missing", true); err == nil {
+		t.Fatal("an unknown package was accepted")
+	}
+	if called {
+		t.Fatal("the helper ran for a refused name")
 	}
 }

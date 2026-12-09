@@ -202,3 +202,56 @@ func TestPlanExecutorDeletesReviewItemsWhenConfigured(t *testing.T) {
 		t.Fatalf("delete mode wrote to the trash: %v", err)
 	}
 }
+
+func TestHelperMarkRunsPacmanDashD(t *testing.T) {
+	previous := helperRun
+	var gotName string
+	var gotArgs []string
+	helperRun = func(name string, args ...string) ([]byte, error) {
+		gotName = name
+		gotArgs = append([]string(nil), args...)
+		return nil, nil
+	}
+	t.Cleanup(func() { helperRun = previous })
+
+	payload := []byte(`{"Operation":"mark","Names":["ffmpeg"],"AsDeps":true}`)
+	if err := RemoveAsHelper(payload); err != nil {
+		t.Fatalf("RemoveAsHelper: %v", err)
+	}
+	if gotName != "pacman" || strings.Join(gotArgs, " ") != "-D --asdeps ffmpeg" {
+		t.Fatalf("command = %s %v, want pacman -D --asdeps ffmpeg", gotName, gotArgs)
+	}
+
+	if err := RemoveAsHelper([]byte(`{"Operation":"mark","Names":["mpv"],"AsDeps":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(gotArgs, " ") != "-D --asexplicit mpv" {
+		t.Fatalf("args = %v", gotArgs)
+	}
+}
+
+func TestHelperMarkRefusesBadInput(t *testing.T) {
+	called := false
+	previous := helperRun
+	helperRun = func(string, ...string) ([]byte, error) {
+		called = true
+		return nil, nil
+	}
+	t.Cleanup(func() { helperRun = previous })
+
+	for _, payload := range []string{
+		`not json`,
+		`{"Operation":"mark","Names":[]}`,
+		`{"Operation":"mark","Names":["-rf"]}`,
+		`{"Operation":"mark","Names":["../x"]}`,
+		`{"Operation":"mark","Names":["linux"]}`,
+		`{"Operation":"shred","Names":["ffmpeg"]}`,
+	} {
+		if err := RemoveAsHelper([]byte(payload)); err == nil {
+			t.Fatalf("payload %s was accepted", payload)
+		}
+	}
+	if called {
+		t.Fatal("the helper ran pacman for a refused payload")
+	}
+}

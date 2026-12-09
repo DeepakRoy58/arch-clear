@@ -26,11 +26,11 @@ type RunResult struct {
 
 // HealthReport is the startup health check report.
 type HealthReport struct {
-	PKExec        bool
-	PolkitAgent   bool
-	PacmanLock    bool
-	GraphicsLibs  bool
-	SuggestedFix  string
+	PKExec       bool
+	PolkitAgent  bool
+	PacmanLock   bool
+	GraphicsLibs bool
+	SuggestedFix string
 }
 
 // PackageRemovalPreview is the preview of packages to be removed.
@@ -76,9 +76,9 @@ type Setting struct {
 
 // HistoryEntry is an entry in the operation history.
 type HistoryEntry struct {
-	Time      string
-	Action    string
-	Path      string
-	Bytes     int64
-	Result    string
+	Time   string
+	Action string
+	Path   string
+	Bytes  int64
+	Result string
 }
