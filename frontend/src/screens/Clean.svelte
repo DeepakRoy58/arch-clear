@@ -195,6 +195,24 @@
     return percent < 1 ? '<1%' : `${Math.round(percent)}%`
   }
 
+  const categoryIcons = { safe: 'shield-check', review: 'triangle-alert', risk: 'skull' }
+  let riskArmed = false
+
+  function toggleRiskGroup(group) {
+    if (groupState(group) === 'all') {
+      toggleGroup(group)
+      riskArmed = false
+      return
+    }
+    if (!riskArmed) {
+      riskArmed = true
+      setTimeout(() => (riskArmed = false), 4000)
+      return
+    }
+    toggleGroup(group)
+    riskArmed = false
+  }
+
   function iconFor(item) {
     const text = `${item.name || ''} ${item.path || ''} ${item.reason || ''}`.toLowerCase()
     if (/chrom|brave|firefox|mozilla|wasm|browser/.test(text)) return 'network'
@@ -258,7 +276,7 @@
     <ul class="tier-legend">
       {#each groupDefinitions as group, index}
         <li class={group.key}>
-          <span class="tier-tick" aria-hidden="true"><Icon name="check" size={12} /></span>
+          <span class={`tier-tick ${group.key}`} aria-hidden="true"><Icon name={categoryIcons[group.key]} size={14} /></span>
           <span class="tier-title">{group.title}</span>
           <span class="tier-size">{displaySize(tierTotals[index])}</span>
           <span class="tier-share">{sharePercent(tierTotals[index])}</span>
@@ -272,7 +290,7 @@
       <section class="item-group" class:empty={!group.items.length} class:pulse={pulseKey === group.key} data-clean-section={group.key} aria-label={group.title}>
         <header
           class="group-heading"
-          class:sticky={openState[group.key] && group.items.length > 0}
+          class:open={openState[group.key] && group.items.length > 0}
           role="button"
           tabindex={group.items.length ? 0 : -1}
           aria-expanded={openState[group.key] && group.items.length > 0}
@@ -280,38 +298,46 @@
           aria-disabled={!group.items.length}
           on:click={() => toggleSection(group)}
           on:keydown={(event) => {
+            if (event.target !== event.currentTarget) return
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
               toggleSection(group)
             }
           }}
         >
-          {#if group.items.length}
-            <span class="chevron" class:open={openState[group.key] && group.items.length > 0} aria-hidden="true">
-              <Icon name="chevron-right" size={16} />
+          <span class="chevron" class:open={openState[group.key] && group.items.length > 0} aria-hidden="true">
+            <Icon name="chevron-right" size={16} />
+          </span>
+
+          <span class="group-check-wrap" role="presentation" on:click|stopPropagation={() => group.key === 'risk' ? toggleRiskGroup(group) : toggleGroup(group)}>
+            <input
+              type="checkbox"
+              class="group-check"
+              aria-label={`select all ${group.title} items`}
+              checked={groupState(group) === 'all'}
+              disabled={!group.items.length}
+              use:indeterminate={groupState(group) === 'some'}
+              on:change={() => group.key === 'risk' ? toggleRiskGroup(group) : toggleGroup(group)}
+              on:click|stopPropagation
+            />
+            <span class="check-box" class:checked={groupState(group) === 'all'} class:mixed={groupState(group) === 'some'} aria-hidden="true">
+              {#if groupState(group) === 'all'}
+                <Icon name="check" size={11} />
+              {:else if groupState(group) === 'some'}
+                <span class="dash"></span>
+              {/if}
             </span>
-          {:else}
-            <span class="chevron-slot" aria-hidden="true"></span>
-          {/if}
-          <span class="group-check-icon" aria-hidden="true"><Icon name="check" size={12} /></span>
+          </span>
+
+          <span class={`group-icon ${group.key}`} aria-hidden="true"><Icon name={categoryIcons[group.key]} size={15} /></span>
           <h2>{group.title}</h2>
           <span class="group-count">{group.items.length}</span>
+          {#if group.key === 'risk' && riskArmed}
+            <span class="risk-arm">click again to select all risk items</span>
+          {/if}
           <span class="visually-hidden">toggle {group.title} section</span>
           <span class="group-right">
             <span class="group-size">{displaySize(tierTotals[groupDefinitions.findIndex((definition) => definition.key === group.key)])}</span>
-            {#if group.items.length && group.key !== 'risk'}
-              <span class="group-check-wrap" on:click|stopPropagation={() => toggleGroup(group)} role="presentation">
-                <input
-                  type="checkbox"
-                  class="group-check"
-                  aria-label={`Select all ${group.title} items`}
-                  checked={groupState(group) === 'all'}
-                  use:indeterminate={groupState(group) === 'some'}
-                  on:change={() => toggleGroup(group)}
-                  on:click|stopPropagation
-                />
-              </span>
-            {/if}
           </span>
         </header>
 
@@ -345,7 +371,7 @@
                       aria-expanded={expandedPaths.includes(item.path)}
                       aria-controls={`child-path-${group.key}-${index}`}
                       on:click={() => toggleExpanded(item.path)}
-                    >{expandedPaths.includes(item.path) ? '−' : '+'}</button>
+                    >{expandedPaths.includes(item.path) ? '−' : selectedPaths.includes(item.path) ? '✓' : '+'}</button>
                   </div>
                   {#if expandedPaths.includes(item.path)}
                     <div class="child-paths" id={`child-path-${group.key}-${index}`}>
@@ -432,16 +458,55 @@
   }
 
   .group-check {
-    width: 16px;
-    height: 16px;
+    position: absolute;
+    width: 18px;
+    height: 18px;
     margin: 0;
-    accent-color: var(--screen-accent);
+    opacity: 0;
     cursor: pointer;
   }
 
   .group-check:disabled {
     cursor: default;
-    opacity: 0.4;
+  }
+
+  .check-box {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid var(--ink-text-faint);
+    border-radius: 5px;
+    color: #0D0D0F;
+    pointer-events: none;
+    transition: background 120ms var(--easing), border-color 120ms var(--easing);
+  }
+
+  .group-check:hover + .check-box {
+    border-color: var(--ink-text);
+  }
+
+  .check-box.checked,
+  .check-box.mixed {
+    border-color: #F7F8F8;
+    background: #F7F8F8;
+  }
+
+  .check-box .dash {
+    width: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: #0D0D0F;
+  }
+
+  .group-check:focus-visible + .check-box {
+    outline: 2px solid var(--screen-accent);
+    outline-offset: 2px;
+  }
+
+  .risk-arm {
+    color: var(--cat-risk);
+    font: 10px var(--font-ui);
   }
 
   .tier-graph {
@@ -483,8 +548,11 @@
 
   .tier-tick {
     display: inline-flex;
-    color: #F7F8F8;
   }
+
+  .tier-tick.safe { color: var(--cat-safe); }
+  .tier-tick.review { color: var(--cat-review); }
+  .tier-tick.risk { color: var(--cat-risk); }
 
   .tier-title {
     text-transform: lowercase;
@@ -528,14 +596,15 @@
   .groups {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .item-group {
     min-width: 0;
-    padding: 0 16px;
+    padding: 0;
+    overflow: hidden;
     border: 1px solid var(--ink-hairline);
-    border-radius: var(--radius-card);
+    border-radius: 14px;
     background: var(--ink-card);
   }
 
@@ -547,17 +616,19 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
-    border-bottom: 1px solid var(--ink-hairline);
+    min-height: 52px;
+    padding: 0 14px 0 6px;
     cursor: pointer;
     outline: none;
+    transition: background 120ms var(--easing);
   }
 
-  .group-heading.sticky {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: #0B0C0E;
+  .group-heading:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .group-heading.open {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   }
 
   .group-heading:focus-visible {
@@ -570,7 +641,7 @@
   }
 
   @keyframes header-pulse {
-    0%, 100% { background: #0B0C0E; }
+    0%, 100% { background: transparent; }
     30% { background: rgba(141, 180, 230, 0.16); }
   }
 
@@ -595,10 +666,13 @@
     width: 28px;
   }
 
-  .group-check-icon {
+  .group-icon {
     display: inline-flex;
-    color: #F7F8F8;
   }
+
+  .group-icon.safe { color: var(--cat-safe); }
+  .group-icon.review { color: var(--cat-review); }
+  .group-icon.risk { color: var(--cat-risk); }
 
   .group-heading h2 {
     margin: 0;
@@ -624,11 +698,13 @@
   }
 
   .group-check-wrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
   }
 
   .group-body {

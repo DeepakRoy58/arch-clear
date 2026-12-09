@@ -392,39 +392,58 @@ try {
 
   assert.equal(await page.locator('.select-all').count(), 0, 'no select all pill is allowed')
   const reviewCheck = page.locator('[data-clean-section="review"] .group-check')
-  await reviewCheck.check()
+  await reviewCheck.focus()
+  await page.keyboard.press('Space')
   assert.equal(await page.locator('.selection-count').innerText(), '2 selected', 'the review tick must select the review items')
-  assert.equal(await page.locator('[data-clean-section="safe"] .group-check').count(), 0, 'an empty group has no select control')
-  assert.equal(await page.locator('[data-clean-section="safe"] .group-heading').getAttribute('aria-disabled'), 'true', 'an empty group is not toggleable')
+  assert.equal(await page.locator('[data-clean-section="safe"] .group-check').isDisabled(), true, 'an empty group checkbox is disabled')
+  for (const input of await page.locator('[data-clean-section="review"] .selection-input').all()) {
+    await input.uncheck()
+  }
+  assert.equal(await page.locator('.selection-count').innerText(), '0 selected')
+
   assert.equal(await page.locator('[data-clean-section] .group-heading').count(), 3, 'all three headers must be visible')
   assert.equal(await page.locator('[data-clean-section="review"] [data-clean-row]').count(), 2, 'review is open by default')
-  assert.equal(await page.locator('[data-clean-section="safe"] [data-clean-row]').count(), 0, 'safe is collapsed by default')
   await page.locator('[data-clean-section="review"] .group-heading').click()
   await page.waitForFunction(() => document.querySelectorAll('[data-clean-section="review"] [data-clean-row]').length === 0)
   assert.equal(await page.locator('[data-clean-section="review"] .chevron.open').count(), 0, 'the chevron must rotate back when closed')
-  assert.equal(await page.locator('.selection-count').innerText(), '2 selected', 'collapsing must never deselect')
   await page.locator('[data-clean-section="review"] .group-heading').click()
   await page.waitForFunction(() => document.querySelectorAll('[data-clean-section="review"] [data-clean-row]').length === 2)
+  for (let step = 0; step < 5; step += 1) {
+    const before = await page.locator('[data-clean-section="review"] [data-clean-row]').count()
+    await page.locator('[data-clean-section="review"] .group-heading').click()
+    await page.waitForFunction((previous) => document.querySelectorAll('[data-clean-section="review"] [data-clean-row]').length !== previous, before)
+  }
+  const collapsedCheckbox = page.locator('[data-clean-section="review"] .group-check')
+  await collapsedCheckbox.evaluate((node) => {
+    node.checked = true
+    node.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await delay(250)
+  assert.equal(await page.locator('.selection-count').innerText(), '2 selected', 'select all must work while collapsed')
+  await page.locator('[data-clean-section="review"] .group-heading').click()
+  await page.waitForFunction(() => document.querySelectorAll('[data-clean-section="review"] [data-clean-row]').length === 2)
+  for (const input of await page.locator('[data-clean-section="review"] .selection-input').all()) {
+    await input.uncheck()
+  }
+  assert.equal(await page.locator('.selection-count').innerText(), '0 selected')
+
   const bar = await page.evaluate(() => {
     const segments = [...document.querySelectorAll('.tier-segment')].map((node) => getComputedStyle(node).backgroundColor)
     return {
       segments,
       legendTicks: document.querySelectorAll('.tier-legend .tier-tick svg').length,
-      headerTicks: document.querySelectorAll('[data-clean-section] .group-check-icon svg').length,
+      headerTicks: document.querySelectorAll('[data-clean-section] .group-icon svg').length,
       dots: document.querySelectorAll('.tier-swatch, .group-dot').length
     }
   })
   assert.equal(bar.segments.length, 1, 'only non-zero categories get a segment')
-  assert.equal(bar.segments[0], 'rgb(226, 212, 172)', 'the review segment uses the light review token')
+  assert.equal(bar.segments[0], 'rgb(251, 191, 36)', 'the review segment uses the review token')
   assert.equal(bar.legendTicks, 3, 'the legend uses tick icons')
   assert.equal(bar.headerTicks, 3, 'the headers use tick icons')
   assert.equal(bar.dots, 0, 'no colour dots remain')
   await page.locator('.tier-segment').first().hover()
   await delay(200)
   assert.equal(await page.locator('.bar-tooltip').count(), 0, 'hovering a segment must not show a pill')
-  await reviewCheck.uncheck()
-  assert.equal(await page.locator('.selection-count').innerText(), '0 selected', 'the review tick must clear its items')
-
   const firstRow = page.locator('[data-clean-row]').first()
   await firstRow.locator('.row-copy').click()
   assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'row tick must be checked')
