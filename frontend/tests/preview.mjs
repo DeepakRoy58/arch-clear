@@ -230,6 +230,7 @@ function stubService(config) {
             { Path: 'pacman package firefox', Label: 'application', Tier: 'proven', Kind: 'pacman', Package: 'firefox', Size: 209715200, Default: true },
             { Path: '/fixture/root/.config/firefox', Label: 'settings', Tier: 'risk', Kind: 'file', Size: 1048576, Default: false },
             { Path: '/fixture/root/.cache/firefox', Label: 'cache', Tier: 'safe', Kind: 'file', Size: 524288, Default: true },
+            { Path: '/fixture/root/.config/firefox/Cookies', Label: 'sign in data', Tier: 'risk', Kind: 'file', Size: 2048, Default: false },
             { Path: '/fixture/root/.config/firefox-backup', Label: 'possible leftover', Tier: 'speculative', Kind: 'file', Size: 1024, Default: false }
           ]
         }),
@@ -569,6 +570,9 @@ try {
   assert.deepEqual([headerCheckbox.width, headerCheckbox.height], [20, 20])
   const rows = page.locator('[data-leftover-row]')
   assert.ok(await rows.count() >= 4, 'the pacman fixture must show at least 4 rows')
+  const captions = await page.locator('.leftover-scroll .row-caption').allInnerTexts()
+  assert.deepEqual(captions, ['ready to remove', 'more to review', 'related developer data'], 'the three captions must be in order')
+  assert.equal(await page.locator('.leftover-row .signs-out').count(), 1, 'sign in rows must say signs you out')
   const firstLeftover = rows.first()
   assert.equal((await firstLeftover.boundingBox()).height, 36, 'leftover rows must be 36 px')
   assert.equal((await firstLeftover.locator('.leftover-label').boundingBox()).width, 160, 'label column must be 160 px')
@@ -796,6 +800,12 @@ try {
   await page.getByRole('button', { name: 'all packages', exact: true }).click()
   assert.equal(await page.locator('[data-package-row]').count(), 2, 'all packages must restore both rows')
 
+  await page.locator('[data-sort-headers] button', { hasText: 'name' }).click()
+  await delay(120)
+  const firstByName = await page.locator('[data-package-row]').first().getAttribute('data-package-row')
+  await page.locator('[data-sort-headers] button', { hasText: 'size' }).click()
+  await delay(120)
+  assert.notEqual(await page.locator('[data-package-row]').first().getAttribute('data-package-row'), firstByName, 'sorting by size must reorder the rows')
   await page.locator('[data-package-row="old-lib"]').click()
   await page.waitForSelector('[data-preview-row]')
   const previewTotal = await page.locator('[data-removal-preview]').innerText()

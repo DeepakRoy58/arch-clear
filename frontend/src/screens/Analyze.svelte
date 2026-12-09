@@ -766,26 +766,22 @@
     padding: 0 32px 24px;
     font-family: var(--font-ui);
   }
-
   .analyze-side {
     display: flex;
     flex-direction: column;
     min-height: 0;
     gap: 4px;
   }
-
   .side-summary {
     margin: 0;
     color: var(--ink-text);
     font: 12px var(--font-num);
   }
-
   .side-caption {
     margin: 16px 0 6px;
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
-
   .folder-list {
     display: flex;
     flex-direction: column;
@@ -794,7 +790,6 @@
     overflow-y: auto;
     flex: 1 1 auto;
   }
-
   .folder-row {
     position: relative;
     display: flex;
@@ -802,11 +797,9 @@
     min-height: 52px;
     border-radius: 10px;
   }
-
   .folder-row:hover {
     background: rgba(255, 255, 255, 0.05);
   }
-
   .folder-main {
     display: grid;
     grid-template-columns: 18px minmax(0, 1fr) 12px;
@@ -821,18 +814,15 @@
     cursor: pointer;
     text-align: left;
   }
-
   .folder-icon {
     display: inline-flex;
     color: var(--screen-accent);
   }
-
   .folder-copy {
     display: grid;
     gap: 2px;
     min-width: 0;
   }
-
   .folder-copy strong {
     overflow: hidden;
     color: var(--ink-text);
@@ -840,24 +830,20 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .folder-copy span {
     color: var(--ink-text-dim);
     font: 12px var(--font-num);
   }
-
   .folder-chevron {
     color: var(--ink-text-faint);
     font-size: 14px;
   }
-
   .folder-actions {
     position: absolute;
     right: 30px;
     display: flex;
     gap: 4px;
   }
-
   .folder-actions button {
     display: grid;
     place-items: center;
@@ -869,27 +855,23 @@
     color: var(--ink-text);
     cursor: pointer;
   }
-
   .folder-lock {
     position: absolute;
     right: 8px;
     color: var(--ink-text-faint);
     font: 9px var(--font-num);
   }
-
   .side-hint {
     margin: 8px 0 0;
     color: var(--ink-text-faint);
     font: 11px var(--font-ui);
   }
-
   .analyze-main {
     display: flex;
     flex-direction: column;
     min-height: 0;
     gap: 16px;
   }
-
   .analyze-breadcrumb {
     display: flex;
     align-items: center;
@@ -898,7 +880,6 @@
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
-
   .analyze-breadcrumb button {
     padding: 2px 6px;
     border: 0;
@@ -908,16 +889,13 @@
     cursor: pointer;
     font: inherit;
   }
-
   .analyze-breadcrumb button:hover {
     background: rgba(255, 255, 255, 0.06);
     color: var(--ink-text);
   }
-
   .analyze-breadcrumb .up-button:disabled {
     opacity: 0.4;
   }
-
   .places-button {
     display: inline-flex;
     align-items: center;
@@ -932,7 +910,6 @@
     font: 12px var(--font-ui);
     text-transform: lowercase;
   }
-
   .crumb {
     flex: 0 1 auto;
     min-width: 0;
@@ -941,14 +918,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .places-button {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
   }
-
   .path-field {
     flex: 1;
     max-width: 620px;
@@ -961,11 +936,9 @@
     font: 12px var(--font-ui);
     outline: none;
   }
-
   .path-field:focus {
     border-color: var(--screen-accent);
   }
-
   .path-error {
     padding: 3px 8px;
     border-radius: 8px;
@@ -974,7 +947,6 @@
     font: 11px var(--font-ui);
     text-transform: lowercase;
   }
-
   .places-popover {
     position: absolute;
     top: 74px;
@@ -989,7 +961,6 @@
     background: #141516;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
   }
-
   .places-group {
     margin: 8px 8px 4px;
     color: var(--ink-text-faint);
@@ -997,7 +968,6 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-
   .places-row {
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) auto;
@@ -1014,26 +984,22 @@
     font: 12px var(--font-ui);
     text-align: left;
   }
-
   .places-row:hover,
   .places-row:focus-visible {
     background: rgba(255, 255, 255, 0.07);
     color: var(--ink-text);
     outline: none;
   }
-
   .places-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .places-row code {
     color: var(--ink-text-faint);
     font: 10px var(--font-num);
     white-space: nowrap;
   }
-
   .drive-mini {
     display: block;
     width: 40px;
@@ -1042,17 +1008,14 @@
     background: rgba(255, 255, 255, 0.1);
     overflow: hidden;
   }
-
   .drive-mini > span {
     display: block;
     height: 100%;
     background: var(--screen-accent);
   }
-
   .breadcrumb-spacer {
     flex: 1;
   }
-
   .refresh-button,
   .cancel-button {
     display: grid;
@@ -1065,15 +1028,12 @@
     color: var(--ink-text);
     cursor: pointer;
   }
-
   .cancel-button {
     border-radius: 10px;
   }
-
   .cancel-button:disabled {
     opacity: 0.4;
   }
-
   .spinner {
     width: 12px;
     height: 12px;
@@ -1084,15 +1044,13 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+  to { transform: rotate(360deg); }
   }
-
   .distribution {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-
   .distribution-bar {
     display: flex;
     gap: 2px;
@@ -1104,7 +1062,6 @@
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
   }
-
   .distribution-segment {
     flex: 0 0 auto;
     height: 100%;
@@ -1114,13 +1071,11 @@
     opacity: 0.92;
     transition: opacity 120ms var(--easing);
   }
-
   .distribution-segment.hovered {
     opacity: 1;
     outline: 1px solid var(--ink-text);
     outline-offset: -1px;
   }
-
   .distribution-legend {
     display: flex;
     flex-wrap: nowrap;
@@ -1131,14 +1086,12 @@
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
-
   .legend-name {
     overflow: hidden;
     max-width: 44px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .legend-item {
     display: inline-flex;
     align-items: center;
@@ -1146,27 +1099,19 @@
     min-width: 0;
     cursor: default;
   }
-
   .legend-item.hovered {
     color: var(--ink-text);
   }
-
   .legend-dot {
     width: 8px;
     height: 8px;
     border-radius: 2px;
   }
-
-  .legend-dot.free {
-    border: 1px solid var(--ink-hairline);
-  }
-
   .legend-item code {
     color: var(--ink-text-dim);
     font: 10px var(--font-num);
     white-space: nowrap;
   }
-
   .treemap {
     position: relative;
     flex: 1 1 auto;
@@ -1174,7 +1119,6 @@
     margin-bottom: 0;
     overflow: hidden;
   }
-
   .tile {
     position: absolute;
     display: flex;
@@ -1191,39 +1135,29 @@
     text-align: center;
     transition: left 300ms var(--easing), top 300ms var(--easing), width 300ms var(--easing), height 300ms var(--easing), filter 120ms var(--easing);
   }
-
   .tile:hover,
   .tile.hovered {
     filter: brightness(1.08);
   }
-
   .tile strong {
     max-width: 100%;
     overflow-wrap: anywhere;
     font-weight: 600;
     text-align: center;
   }
-
   .tile code {
     max-width: 100%;
     overflow-wrap: anywhere;
     color: rgba(26, 18, 11, 0.78);
     font: 12px var(--font-num);
   }
-
-  .tile svg {
-    flex: 0 0 auto;
-  }
-
   .tile-grid {
     font-size: 14px;
   }
-
   .tile-lock {
     font: 9px var(--font-num);
     text-transform: uppercase;
   }
-
   .tile-mark {
     position: absolute;
     right: 6px;
@@ -1234,17 +1168,14 @@
     font: 9px var(--font-ui);
     opacity: 0;
   }
-
   .tile:hover .tile-mark {
     opacity: 1;
   }
-
   .tile-hatch {
     position: absolute;
     inset: 0;
     background: repeating-linear-gradient(45deg, rgba(26, 18, 11, 0.16) 0 6px, transparent 6px 12px);
   }
-
   .tile-check {
     position: absolute;
     right: 6px;
@@ -1258,7 +1189,6 @@
     color: #F2F0EB;
     font-size: 11px;
   }
-
   .analyze-footer {
     display: flex;
     align-items: center;
@@ -1269,19 +1199,16 @@
     border-radius: 14px;
     background: rgba(255, 255, 255, 0.03);
   }
-
   .live-line {
     margin: 0;
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
   }
-
   .selection-line {
     margin-left: auto;
     color: var(--ink-text);
     font: 11px var(--font-num);
   }
-
   .remove-pill {
     min-width: 100px;
     padding: 8px 16px;
@@ -1293,12 +1220,10 @@
     font: 600 12px var(--font-ui);
     text-transform: lowercase;
   }
-
   .remove-pill:disabled {
     cursor: default;
     opacity: 0.45;
   }
-
   .context-menu {
     position: fixed;
     z-index: 20;
@@ -1308,7 +1233,6 @@
     border-radius: 10px;
     background: #221812;
   }
-
   .context-menu button {
     display: block;
     width: 100%;
@@ -1322,29 +1246,25 @@
     font: 12px var(--font-ui);
     text-align: left;
   }
-
   .context-menu button:hover {
     background: rgba(255, 255, 255, 0.07);
     color: var(--ink-text);
   }
-
   .context-menu button:disabled {
     opacity: 0.4;
   }
 
   @media (max-width: 1000px) {
-    .disk-meter {
+  .disk-meter {
       display: none;
     }
   }
-
   .disk-meter {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     margin-right: 8px;
   }
-
   .disk-meter-track {
     display: block;
     width: 160px;
@@ -1353,20 +1273,17 @@
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
   }
-
   .disk-meter-track > span {
     display: block;
     height: 100%;
     border-radius: 3px;
     background: var(--screen-accent);
   }
-
   .disk-meter code {
     color: var(--ink-text-dim);
     font: 10px var(--font-num);
     white-space: nowrap;
   }
-
   .dust-list {
     position: absolute;
     inset: 0;
@@ -1376,7 +1293,6 @@
     border-radius: 14px;
     background: rgba(10, 10, 11, 0.96);
   }
-
   .dust-list header {
     display: flex;
     align-items: center;
@@ -1385,7 +1301,6 @@
     padding: 0 12px;
     border-bottom: 1px solid var(--ink-hairline);
   }
-
   .dust-back {
     height: 28px;
     padding: 0 10px;
@@ -1396,18 +1311,15 @@
     cursor: pointer;
     font: 11px var(--font-ui);
   }
-
   .dust-list header strong {
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
   }
-
   .dust-rows {
     min-height: 0;
     padding: 6px;
     overflow-y: auto;
   }
-
   .dust-row {
     display: grid;
     grid-template-columns: 18px minmax(0, 1fr) auto;
@@ -1424,22 +1336,18 @@
     font: 12px var(--font-ui);
     text-align: left;
   }
-
   .dust-row:hover {
     background: rgba(255, 255, 255, 0.06);
     color: var(--ink-text);
   }
-
   .dust-row span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .dust-row code {
     font: 11px var(--font-num);
   }
-
   .analyze-error,
   .analyze-state {
     padding: 12px;
