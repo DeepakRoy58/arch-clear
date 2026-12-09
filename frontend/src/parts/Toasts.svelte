@@ -46,7 +46,7 @@
     padding: 12px 14px;
     border: 1px solid var(--ink-hairline);
     border-radius: 12px;
-    background: #17191b;
+    background: var(--surface-toast);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
     animation: toast-in 240ms var(--easing) both;

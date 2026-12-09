@@ -832,10 +832,10 @@
     flex: 0 0 auto;
     height: 36px;
     padding: 0 16px;
-    border: 1px solid #E5534B;
+    border: 1px solid var(--tier-risk);
     border-radius: 18px;
     background: transparent;
-    color: #E5534B;
+    color: var(--tier-risk);
     cursor: pointer;
     font: 12px var(--font-ui);
     text-transform: lowercase;
@@ -843,8 +843,8 @@
 
   .remove-button:hover:not(:disabled),
   .remove-orphans:hover:not(:disabled) {
-    background: #E5534B;
-    color: #0D0D0F;
+    background: var(--tier-risk);
+    color: var(--pill-text);
   }
 
   .remove-button:disabled,
@@ -859,7 +859,7 @@
 
   .protected-note {
     margin: 6px 0 0;
-    color: #E5534B;
+    color: var(--tier-risk);
     font: 11px var(--font-ui);
   }
 
@@ -914,7 +914,7 @@
 
   .preview-warning {
     margin: 6px 0 0;
-    color: #E5534B;
+    color: var(--tier-risk);
     font: 11px var(--font-ui);
   }
 

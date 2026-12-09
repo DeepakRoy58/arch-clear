@@ -82,7 +82,7 @@
         label: `${dust.length} items`,
         size: dustSize,
         weight: Math.max(dustSize, totalSize * 0.15),
-        color: '#8A7566',
+        color: 'var(--dust)',
         dust: true,
         entries: dust
       })
@@ -122,7 +122,7 @@
         label: `${dustEntries.length} items`,
         size: dustSize,
         weight: Math.max(dustSize, restWeight * 0.25, previousDust?.weight || 0),
-        color: '#8A7566',
+        color: 'var(--dust)',
         dust: true,
         entries: dustEntries
       }]
@@ -952,7 +952,7 @@
     border-color: var(--screen-accent);
   }
   .path-error {
-    padding: 3px 8px;
+    padding: 4px 8px;
     border-radius: 8px;
     background: rgba(229, 83, 75, 0.16);
     color: var(--tier-risk);
@@ -970,7 +970,7 @@
     overflow-y: auto;
     border: 1px solid var(--ink-hairline);
     border-radius: 12px;
-    background: #141516;
+    background: var(--surface-places);
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
   }
   .places-group {
@@ -1141,7 +1141,7 @@
     padding: 6px;
     border: 0;
     border-radius: 14px;
-    color: #1A120B;
+    color: var(--tile-ink);
     cursor: pointer;
     overflow: hidden;
     text-align: center;
@@ -1192,7 +1192,7 @@
     position: absolute;
     right: 6px;
     top: 6px;
-    padding: 1px 5px;
+    padding: 2px 6px;
     border-radius: 6px;
     background: rgba(26, 18, 11, 0.14);
     font: 9px var(--font-ui);
@@ -1215,8 +1215,8 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #1A120B;
-    color: #F2F0EB;
+    background: var(--tile-ink);
+    color: var(--ink-text);
     font-size: 11px;
   }
   .analyze-footer {
@@ -1258,10 +1258,10 @@
     position: fixed;
     z-index: 30;
     max-width: 320px;
-    padding: 5px 9px;
+    padding: 6px 10px;
     border: 1px solid var(--ink-hairline);
     border-radius: 8px;
-    background: #16181b;
+    background: var(--surface-popover);
     color: var(--ink-text);
     font: 11px var(--font-num);
     pointer-events: none;
@@ -1275,7 +1275,7 @@
     padding: 4px;
     border: 1px solid var(--ink-hairline);
     border-radius: 10px;
-    background: #221812;
+    background: var(--surface-menu-warm);
   }
   .context-menu button {
     display: block;

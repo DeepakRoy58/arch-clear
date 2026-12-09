@@ -338,7 +338,7 @@
   }
   :global(body) {
     margin: 0;
-    background: #070708;
+    background: var(--tint-bottom);
     color: var(--ink-text);
     font-family: var(--font-ui);
   }
@@ -384,7 +384,7 @@
     background:
       radial-gradient(900px 520px at 50% -140px, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 70%),
       radial-gradient(640px 420px at 100% 100%, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 70%),
-      linear-gradient(180deg, #0E0F11 0%, #08090A 40%, #070708 100%);
+      linear-gradient(180deg, var(--tint-top) 0%, var(--tint-mid) 40%, var(--tint-bottom) 100%);
     color: var(--ink-text);
   }
   .app-window[data-screen='clean'] {
@@ -469,6 +469,18 @@
     overflow: auto;
     padding: 0 32px 16px;
   }
+
+  @media (max-width: 1000px) {
+    .app-main {
+      padding: 0 16px 16px;
+    }
+  }
+
+  @media (max-width: 780px) {
+    .app-main {
+      padding: 0 12px 12px;
+    }
+  }
   .screen-footer {
     position: relative;
     z-index: 1;
@@ -500,7 +512,7 @@
     padding: 32px;
     border: 1px solid var(--tier-risk);
     border-radius: var(--radius-card);
-    background: var(--tint-history-settings-top);
+    background: var(--surface-dialog);
     color: var(--ink-text);
   }
   .app-error h1 {

@@ -50,7 +50,7 @@
     {
       key: 'swap',
       label: 'swap',
-      value: snapshot.SwapTotalBytes ? swapPercent.toFixed(1) : '—',
+      value: snapshot.SwapTotalBytes ? swapPercent.toFixed(1) : '-',
       unit: snapshot.SwapTotalBytes ? '%' : 'not configured',
       meta: snapshot.SwapTotalBytes ? 'swap space' : 'no swap',
       detail: snapshot.SwapTotalBytes
@@ -533,14 +533,14 @@
     border-radius: 2px;
   }
   .heavy-tick.red {
-    background: #E5534B;
+    background: var(--tier-risk);
   }
   .heavy-tick.amber {
-    background: #D9A441;
+    background: var(--tier-review);
   }
   .flame {
     display: inline-flex;
-    color: #E5534B;
+    color: var(--tier-risk);
   }
   .process-mem {
     padding-right: 10px;
@@ -565,10 +565,10 @@
     background: var(--screen-accent);
   }
   .cpu-bar > span.hot {
-    background: #E5534B;
+    background: var(--tier-risk);
   }
   .process-cpu > span.hot {
-    color: #E5534B;
+    color: var(--tier-risk);
   }
   .process-pid {
     color: var(--ink-text-dim);
@@ -607,7 +607,7 @@
     padding: 4px;
     border: 1px solid var(--ink-hairline);
     border-radius: 10px;
-    background: #1e1f22;
+    background: var(--surface-menu);
   }
   .row-menu button {
     display: block;

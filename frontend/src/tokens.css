@@ -41,6 +41,22 @@
   --tint-status-accent: #CDBF63;
   --tint-history-settings-accent: #B9B6AE;
 
+
+  --tint-mid: #08090A;
+  --dust: #8A7566;
+  --tile-ink: #1A120B;
+  --surface-popover: #16181b;
+  --surface-popover-raised: #1c1d22;
+  --surface-menu: #1e1f22;
+  --surface-menu-warm: #221812;
+  --surface-toast: #17191b;
+  --surface-dialog: #17181a;
+  --surface-places: #141516;
+  --ok: #7DB88A;
+  --tier-safe-accent: #8DB4E6;
+  --tier-review: #D9A441;
+  --tier-risk: #E5534B;
+  --accent-soft: rgba(185, 182, 174, 0.16);
   --cat-safe: #C7D8C9;
   --cat-review: #E2D4AC;
   --cat-risk: #DFB4AE;
