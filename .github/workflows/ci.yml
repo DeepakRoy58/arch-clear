@@ -54,6 +54,11 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           ruff check tools/
 
+      - name: readme lint
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/readme_lint.py
+
       - name: privacy check
         run: |
           cd "$GITHUB_WORKSPACE"
