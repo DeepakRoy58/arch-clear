@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- the dark app tile, just like your UI -->
+<rect width="256" height="256" rx="56" fill="#121316"/>
+<rect x="48" y="48" width="84" height="104" rx="12" fill="#C0775A"/>
+<rect x="140" y="48" width="68" height="60" rx="12" fill="#7F93A8"/>
+<rect x="140" y="116" width="68" height="36" rx="12" fill="#F7F6F2"/>
+<rect x="48" y="160" width="56" height="48" rx="12" fill="#C79A57"/>
+<rect x="112" y="160" width="96" height="48" rx="12" fill="#8E9A7B"/>
+</svg>

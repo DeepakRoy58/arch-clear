@@ -42,3 +42,12 @@ id_rsa*
 token.txt
 frontend/dist-e2e/
 scripts/
+!packaging/icons/arch-clear-16.png
+!packaging/icons/arch-clear-24.png
+!packaging/icons/arch-clear-32.png
+!packaging/icons/arch-clear-48.png
+!packaging/icons/arch-clear-64.png
+!packaging/icons/arch-clear-128.png
+!packaging/icons/arch-clear-256.png
+!packaging/icons/arch-clear-512.png
+!packaging/icons/arch-clear-appimage-512.png

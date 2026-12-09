@@ -9,10 +9,6 @@ if ! command -v "$APPIMAGETOOL" >/dev/null 2>&1; then
     printf 'error: appimagetool was not found; set APPIMAGETOOL to an installed executable\n' >&2
     exit 1
 fi
-if ! command -v rsvg-convert >/dev/null 2>&1; then
-    printf 'error: rsvg-convert is required to create the AppImage icon\n' >&2
-    exit 1
-fi
 
 WAILS="${WAILS:-wails}"
 if ! command -v "$WAILS" >/dev/null 2>&1; then
@@ -43,11 +39,9 @@ mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" \
 install -m 0755 "$BINARY" "$APPDIR/usr/bin/arch-clear"
 install -m 0644 packaging/arch-clear.desktop "$APPDIR/arch-clear.desktop"
 install -m 0644 packaging/arch-clear.desktop "$APPDIR/usr/share/applications/arch-clear.desktop"
-install -m 0644 packaging/arch-clear.svg "$APPDIR/arch-clear.svg"
-install -m 0644 packaging/arch-clear.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/arch-clear.svg"
-rsvg-convert -w 256 -h 256 packaging/arch-clear.svg -o "$APPDIR/arch-clear.png"
-install -m 0644 "$APPDIR/arch-clear.png" "$APPDIR/.DirIcon"
-install -m 0644 "$APPDIR/arch-clear.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/arch-clear.png"
+install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/arch-clear.png"
+install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/.DirIcon"
+install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/arch-clear.png"
 
 cat >"$APPDIR/AppRun" <<'APPEOF'
 #!/usr/bin/env sh
