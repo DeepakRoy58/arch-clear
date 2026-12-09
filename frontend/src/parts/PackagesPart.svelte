@@ -29,6 +29,18 @@
   let notice = ''
   let acked = false
   let markChip = ''
+  let missingName = ''
+
+  function selectByName(name) {
+    const clean = String(name).replace(/[<>=].*$/, '').trim()
+    if (!clean) return
+    if (packages.some((pkg) => pkg.Name === clean)) {
+      selectedId = clean
+      missingName = ''
+    } else {
+      missingName = clean
+    }
+  }
 
   async function markReason() {
     if (!selectedPackage || !service?.MarkPackage) return
@@ -326,7 +338,10 @@
             </span>
           </div>
           {#if protectedPackage}<p class="protected-note">protected, cannot be removed</p>{:else if lockReason}<p class="protected-note">{lockReason}</p>{/if}
-          <h2>{selectedPackage.Name}</h2>
+          <h2><button type="button" class="title-name" on:click={() => selectByName(selectedPackage.Name)}>{selectedPackage.Name}</button></h2>
+          {#if missingName}
+            <p class="missing-note" role="status">{missingName} is not installed</p>
+          {/if}
           <p>{selectedPackage.Description || 'No package description is provided by the local database.'}</p>
         </header>
 
@@ -346,7 +361,7 @@
           {#if selectedPackage.Dependencies.length}
             <div class="dependency-list">
               {#each selectedPackage.Dependencies as dependency (dependency)}
-                <button type="button" class="dependency-chip" on:click={() => (selectedId = dependency.replace(/[<>=].*$/, ''))}>{dependency}</button>
+                <button type="button" class="dependency-chip" on:click={() => selectByName(dependency)}>{dependency}</button>
               {/each}
             </div>
           {:else}
@@ -359,7 +374,7 @@
             <header><h3>required by</h3><span>{selectedPackage.RequiredBy.length} packages</span></header>
             <div class="dependency-list">
               {#each selectedPackage.RequiredBy as required (required)}
-                <button type="button" class="dependency-chip" on:click={() => (selectedId = required)}>{required}</button>
+                <button type="button" class="dependency-chip" on:click={() => selectByName(required)}>{required}</button>
               {/each}
             </div>
           </section>
@@ -369,7 +384,7 @@
           <header><h3>why is this installed</h3>{#if whyChain.note}<span>{whyChain.note}</span>{/if}</header>
           <div class="dependency-list">
             {#each whyChain.chain as name, index (name)}
-              <button type="button" class="dependency-chip" on:click={() => (selectedId = name)}>{name}</button>
+              <button type="button" class="dependency-chip" on:click={() => selectByName(name)}>{name}</button>
               {#if index < whyChain.chain.length - 1}<span class="why-arrow" aria-hidden="true">←</span>{/if}
             {/each}
           </div>
@@ -385,7 +400,7 @@
           {:else if preview}
             <div class="preview-rows">
               {#each preview.Packages as pkg (pkg.Name)}
-                <div class="preview-row" data-preview-row><span>{pkg.Name}</span><code>{pkg.Kind === 'flatpak' || pkg.Size ? displaySize(pkg.Size) : 'package'}</code></div>
+                <button type="button" class="preview-row" data-preview-row on:click={() => selectByName(pkg.Name)}><span>{pkg.Name}</span><code>{pkg.Kind === 'flatpak' || pkg.Size ? displaySize(pkg.Size) : 'package'}</code></button>
               {/each}
             </div>
             {#each warningLines() as line}
@@ -893,6 +908,22 @@
     max-height: 180px;
     padding-right: 16px;
     overflow-y: auto;
+  }
+
+  .title-name {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .missing-note {
+    margin: 0 0 8px;
+    color: var(--tier-review);
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
   }
 
   .preview-row {
