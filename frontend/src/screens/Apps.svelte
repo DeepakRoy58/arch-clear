@@ -738,9 +738,21 @@
     width: 20px;
     height: 20px;
     margin: 0;
-    border-radius: 5px;
-    accent-color: var(--pill-white);
+    border: 1.5px solid rgba(242, 240, 235, 0.36);
+    border-radius: 6px;
+    background: transparent;
+    appearance: none;
     cursor: pointer;
+    transition: border-color 120ms var(--easing), background 120ms var(--easing);
+  }
+
+  .app-checkbox:hover {
+    border-color: rgba(242, 240, 235, 0.6);
+  }
+
+  .app-checkbox:checked {
+    border-color: var(--screen-accent);
+    background: var(--screen-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230D0D0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / 12px no-repeat;
   }
 
   .app-expanded {
