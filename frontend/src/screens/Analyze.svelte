@@ -534,9 +534,9 @@
   <aside class="analyze-side">
     <p class="side-summary" data-side-summary>{entries.length} items, {displaySize(total)}</p>
     <p class="side-caption">current folder</p>
-    <div class="folder-list" data-folder-list>
+    <div class="folder-list" role="list" data-folder-list>
       {#each entries as entry (entry.Path)}
-        <div class="folder-row" data-folder-row on:mouseenter={() => (hovered = entry.Path)} on:mouseleave={() => (hovered = '')} on:contextmenu={(event) => openMenu(event, entry)}>
+        <div class="folder-row" role="listitem" data-folder-row on:mouseenter={() => (hovered = entry.Path)} on:mouseleave={() => (hovered = '')} on:contextmenu={(event) => openMenu(event, entry)}>
           <button type="button" class="folder-main" on:click={() => descend(entry.Path)}>
             <span class="folder-icon" aria-hidden="true" data-folder-icon={entry.Mount ? 'drive' : entry.NoAccess ? 'lock' : iconFor(entry)}>
               <Icon name={entry.Mount ? 'drive' : entry.NoAccess ? 'lock' : iconFor(entry)} size={18} />
@@ -656,7 +656,7 @@
       </div>
       <div class="distribution-legend">
         {#each segments as segment (segment.key)}
-          <span class="legend-item" class:hovered={hovered === segment.key} on:mouseenter={() => (hovered = segment.key)} on:mouseleave={() => (hovered = '')}>
+          <span class="legend-item">
             <span class="legend-dot" style={`background: ${segment.color};`}></span>
             <span class="legend-name">{segment.label}</span>
             <code>{displaySize(segment.size)}</code>

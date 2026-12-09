@@ -53,7 +53,7 @@
   })
 </script>
 
-<div class="segmented" role="tablist" aria-label={label} bind:this={control} on:keydown={onKeydown}>
+<div class="segmented" role="tablist" tabindex="-1" aria-label={label} bind:this={control} on:keydown={onKeydown}>
   {#if ready}
     <span class="thumb" aria-hidden="true" style={`width: ${thumbWidth}px; transform: translateX(${thumbLeft}px);`}></span>
   {/if}
