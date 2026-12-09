@@ -57,3 +57,4 @@ scripts/
 !docs/assets/analyze.png
 !docs/assets/packages.png
 !docs/assets/settings.png
+__pycache__/
