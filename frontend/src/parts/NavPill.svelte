@@ -1,4 +1,6 @@
 <script>
+  import Logo from './Logo.svelte'
+
   export let activeTab = 'clean'
   export let tabs = ['clean']
   export let onSelect = () => {}
@@ -7,11 +9,7 @@
 <nav class="nav-pill" aria-label="main navigation">
   <button class="brand" type="button" aria-label="clean" aria-current={activeTab === 'clean' ? 'page' : undefined} on:click={() => onSelect('clean')}>
     <span class="logo-disc" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 256 256">
-        <rect x="56" y="70" width="144" height="28" rx="14" fill="var(--logo-bone)" />
-        <rect x="56" y="114" width="100" height="28" rx="14" fill="var(--logo-bone)" />
-        <rect x="56" y="158" width="56" height="28" rx="14" fill="var(--logo-accent)" />
-      </svg>
+      <Logo variant="nav" size={28} />
     </span>
   </button>
   <div class="nav-tabs" role="tablist" aria-label="views">
@@ -64,7 +62,6 @@
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    background: var(--pill-white);
   }
 
   .nav-tabs {

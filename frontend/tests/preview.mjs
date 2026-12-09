@@ -365,6 +365,12 @@ try {
   await page.waitForSelector('[data-clean-row]')
 
   assert.deepEqual(await page.locator('.nav-tab').allTextContents(), ['clean', 'apps', 'status', 'analyze', 'packages'])
+  const logoBox = await page.locator('[data-logo="nav"]').boundingBox()
+  assert.deepEqual([Math.round(logoBox.width), Math.round(logoBox.height)], [28, 28], 'the nav logo must render 28 px')
+  await page.screenshot({ path: '/tmp/nav-logo.png' })
+  const logoPixel = execFileSync('python3', ['../tools/pngpixel.py', '/tmp/nav-logo.png', String(Math.round(logoBox.x + 14)), String(Math.round(logoBox.y + 14))], { cwd, encoding: 'utf8' }).trim()
+  const pillPixel = execFileSync('python3', ['../tools/pngpixel.py', '/tmp/nav-logo.png', String(Math.round(logoBox.x - 10)), String(Math.round(logoBox.y + 14))], { cwd, encoding: 'utf8' }).trim()
+  assert.notEqual(logoPixel, pillPixel, 'the nav logo pixels must differ from the pill background')
   assert.equal(await page.locator('.nav-tab.active').innerText(), 'clean')
   assert.equal(await page.locator('[data-clean-row]').count(), 2)
   assert.equal(await page.locator('[data-clean-banner]').count(), 0, 'a healthy machine must show no banner')
