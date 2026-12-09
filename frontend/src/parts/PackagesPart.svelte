@@ -28,6 +28,8 @@
   let lockReason = ''
   let notice = ''
   let acked = false
+  let sortKey = 'name'
+  let sortDir = 1
 
   const protectedNames = new Set(['base', 'linux', 'linux-lts', 'pacman', 'glibc', 'systemd', 'filesystem', 'coreutils', 'bash', 'polkit'])
 
@@ -118,6 +120,9 @@
       else if (health.PacmanLock !== 'free') lockReason = 'pacman is busy'
     }
   }
+
+  $: sortedPackages = sortRows(filteredPackages)
+  $: whyChain = selectedPackage ? whyInstalled(selectedPackage, packages) : { chain: [], note: '' }
 
   $: filteredPackages = packages.filter((pkg) => {
     const matchesFilter =
@@ -263,6 +268,16 @@
             </div>
           </section>
         {/if}
+
+        <section class="package-dependencies" aria-label="why installed" data-why>
+          <header><h3>why is this installed</h3>{#if whyChain.note}<span>{whyChain.note}</span>{/if}</header>
+          <div class="dependency-list">
+            {#each whyChain.chain as name, index (name)}
+              <button type="button" class="dependency-chip" on:click={() => (selectedId = name)}>{name}</button>
+              {#if index < whyChain.chain.length - 1}<span class="why-arrow" aria-hidden="true">←</span>{/if}
+            {/each}
+          </div>
+        </section>
 
         <section class="removal-preview" aria-label="removal preview" data-removal-preview>
           <header>
@@ -487,6 +502,37 @@
   }
 
   .package-name strong,
+  .sort-headers {
+    display: inline-flex;
+    gap: 10px;
+  }
+
+  .sort-headers button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-text-faint);
+    cursor: pointer;
+    font: 10px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .sort-headers button.active {
+    color: var(--ink-text);
+  }
+
+  .package-needed {
+    flex: 0 0 auto;
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .why-arrow {
+    color: var(--ink-text-faint);
+    font: 11px var(--font-num);
+  }
+
   .package-row-size {
     overflow: hidden;
     color: var(--ink-text);
@@ -499,6 +545,37 @@
   .package-name small {
     color: var(--ink-text-dim);
     font: 9px var(--font-ui);
+  }
+
+  .sort-headers {
+    display: inline-flex;
+    gap: 10px;
+  }
+
+  .sort-headers button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-text-faint);
+    cursor: pointer;
+    font: 10px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .sort-headers button.active {
+    color: var(--ink-text);
+  }
+
+  .package-needed {
+    flex: 0 0 auto;
+    color: var(--ink-text-faint);
+    font: 10px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .why-arrow {
+    color: var(--ink-text-faint);
+    font: 11px var(--font-num);
   }
 
   .package-row-size {
