@@ -78,6 +78,7 @@ sha256sum -c arch-clear-x86_64.AppImage.sha256
 ```
 chmod +x arch-clear-x86_64.AppImage
 ./arch-clear-x86_64.AppImage
+./arch-clear-x86_64.AppImage --version
 ```
 
 or double click it.
@@ -171,7 +172,7 @@ see [SECURITY.md](SECURITY.md).
 
 - [arch wiki: pacman](https://wiki.archlinux.org/title/Pacman), package database and cache layout.
 - [arch wiki: pacman tips and tricks](https://wiki.archlinux.org/title/Pacman/Tips_and_tricks), orphan and cache cleanup.
-- [freedesktop trash specification](https://specifications.freedesktop.org/trash-spec/latest/), the trash layout.
+- [freedesktop trash specification](https://www.freedesktop.org/wiki/Specifications/trash-spec/), the trash layout.
 - [xdg base directory specification](https://specifications.freedesktop.org/basedir-spec/latest/), config, data and state paths.
 - [polkit](https://www.freedesktop.org/software/polkit/docs/latest/) and [pkexec](https://www.freedesktop.org/software/polkit/docs/latest/pkexec.1.html), privileged steps.
 - [appimage documentation](https://docs.appimage.org/), packaging and runtime variables.
@@ -188,7 +189,7 @@ cd .. && ./packaging/build-appimage.sh
 the stack split:
 
 - **go** - the backend: scanners, guard, plan, executor, helper, adapters and the api. one static binary, no runtime for the ui.
-- **typescript and svelte** - the window. small, fast to iterate, and it compiles into the binary.
+- **typescript and svelte** - the window. small, quick to iterate, and it compiles into the binary.
 - **shell** - packaging and checks, every step is a command you can read.
 - **python, standard library only** - dev tooling such as the png pixel reader, never shipped.
 
