@@ -41,6 +41,8 @@ case "$url" in
 esac
 CURL
     chmod +x "$dir/bin/curl"
+    printf '#!/usr/bin/env bash\necho 1000\n' >"$dir/bin/id"
+    chmod +x "$dir/bin/id"
     printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/server/arch-clear-x86_64.AppImage"
     chmod +x "$dir/server/arch-clear-x86_64.AppImage"
     (cd "$dir/server" && sha256sum arch-clear-x86_64.AppImage >arch-clear-x86_64.AppImage.sha256)
@@ -103,10 +105,10 @@ run_installer "$dir" --version v9.9.9 >/dev/null 2>&1 || true
 if [[ "$(grep -c 'api.github.com' "$dir/curl.log" || true)" == 0 ]]; then report "pinned tag skips api" 0; else report "pinned tag skips api" 1; fi
 
 # 5. root and wrong arch are refused
+cp "$dir/bin/id" "$dir/bin/id.user"
 printf '#!/usr/bin/env bash\necho 0\n' >"$dir/bin/id"
-chmod +x "$dir/bin/id"
 if run_installer "$dir" >"$dir/out" 2>&1; then report "root refused" 1; else report "root refused" 0; fi
-rm -f "$dir/bin/id"
+cp "$dir/bin/id.user" "$dir/bin/id"
 printf '#!/usr/bin/env bash\necho aarch64\n' >"$dir/bin/uname"
 chmod +x "$dir/bin/uname"
 if run_installer "$dir" >"$dir/out" 2>&1; then report "arch refused" 1; else report "arch refused" 0; fi
