@@ -42,7 +42,7 @@
 
 <svelte:window on:pointerdown={onWindowPointer} />
 
-<div class="dropdown" class:open bind:this={root} on:keydown={keydown}>
+<div class="dropdown" class:open role="group" aria-label={label} bind:this={root} on:keydown={keydown}>
   <button
     type="button"
     class="dropdown-pill"
