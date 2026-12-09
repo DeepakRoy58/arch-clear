@@ -57,7 +57,9 @@ jobs:
         run: bash tools/design-lint.sh
 
       - name: shell lint
+        shell: bash
         run: |
+          cd "$GITHUB_WORKSPACE"
           mapfile -d '' files < <(git ls-files -z '*.sh' 'AppRun')
           shellcheck "${files[@]}"
 
