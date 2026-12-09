@@ -41,7 +41,9 @@ id_rsa*
 *.token
 token.txt
 frontend/dist-e2e/
-scripts/
+scripts/*
+!scripts/install.sh
+!scripts/test-install.sh
 !packaging/icons/arch-clear-16.png
 !packaging/icons/arch-clear-24.png
 !packaging/icons/arch-clear-32.png

@@ -56,6 +56,42 @@ arch-clear changes that:
 | | one file, nothing to install, needs the host libraries below |
 | checksum | `arch-clear-x86_64.AppImage.sha256` |
 
+### Quick install
+
+```
+curl -fsSL https://raw.githubusercontent.com/DeepakRoy58/arch-clear/main/scripts/install.sh | bash
+```
+
+it downloads the newest release, checks its checksum, installs it for your user only in `~/.local/bin`, adds a menu entry, and never uses root.
+
+read it before you run it:
+
+```
+curl -fsSL https://raw.githubusercontent.com/DeepakRoy58/arch-clear/main/scripts/install.sh -o install.sh
+less install.sh
+bash install.sh
+```
+
+update, uninstall or purge:
+
+```
+curl -fsSL https://raw.githubusercontent.com/DeepakRoy58/arch-clear/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DeepakRoy58/arch-clear/main/scripts/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/DeepakRoy58/arch-clear/main/scripts/install.sh | bash -s -- --uninstall --purge
+```
+
+| option | what it does |
+| --- | --- |
+| `--version <tag>` | install a pinned release |
+| `--stable` | only a non prerelease release |
+| `--dry-run` | print what would happen |
+| `--uninstall` | remove the installed files |
+| `--purge` | with `--uninstall`, also remove config and state |
+
+`releases/latest` skips prereleases, the script asks for the newest release instead. pin a version with `--version v0.2.0` when you want a specific one.
+
+### Manual install
+
 1. requirements:
 
 ```
