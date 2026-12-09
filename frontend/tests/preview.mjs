@@ -515,6 +515,31 @@ try {
   const checkboxBox = await page.locator('.app-checkbox').first().boundingBox()
   assert.deepEqual([iconBox.width, iconBox.height], [40, 40])
   assert.deepEqual([checkboxBox.width, checkboxBox.height], [20, 20])
+  const headChecks = await page.locator('[data-testid="app-head"] .app-checkbox').evaluateAll((nodes) =>
+    nodes.slice(0, 5).map((node) => {
+      const box = node.getBoundingClientRect()
+      return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height, mid: box.top + box.height / 2 }
+    })
+  )
+  await page.screenshot({ path: '/tmp/apps-checkbox.png' })
+  const readPixel = (x, y) => execFileSync('python3', ['../tools/pngpixel.py', '/tmp/apps-checkbox.png', String(Math.round(x)), String(Math.round(y))], { cwd, encoding: 'utf8' }).trim().split(',').map(Number)
+  let lightest = 255
+  for (const box of headChecks) {
+    const background = readPixel(box.left - 12, box.mid)
+    let best = -255
+    for (const [x, y] of [
+      [box.left, box.mid], [box.left + 1, box.mid], [box.left + 2, box.mid],
+      [box.right, box.mid], [box.right - 1, box.mid],
+      [box.left + box.width / 2, box.top], [box.left + box.width / 2, box.top + 1],
+      [box.left + box.width / 2, box.bottom], [box.left + box.width / 2, box.bottom - 1]
+    ]) {
+      const pixel = readPixel(x, y)
+      best = Math.max(best, Math.min(...pixel.map((value, index) => value - background[index])))
+    }
+    lightest = Math.min(lightest, best)
+  }
+  assert.ok(lightest >= 25, `checkbox border must be at least 25 levels lighter than the row, got ${lightest}`)
+  console.log(`checkbox contrast gate: PASS rows=${headChecks.length} min delta=${lightest}`)
 
   assert.equal(await page.locator('.cache-pill').count(), 0, 'no cache pill is allowed in a row')
   await page.getByRole('button', { name: 'select all caches' }).click()
