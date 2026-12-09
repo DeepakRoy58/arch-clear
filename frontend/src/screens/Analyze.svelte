@@ -27,6 +27,8 @@
   let mapSize = { w: 1000, h: 620 }
   let dustOpen = false
   let mapObserver
+  let pulseKey = ''
+  let tip = null
   let places = null
   let placesOpen = false
   let pathField = false
@@ -692,9 +694,15 @@
             data-tile={tile.key}
             data-tile-size={tile.size}
             aria-label={`${tile.label}, ${displaySize(tile.size)}, ${share(tile)} percent`}
-            title={`${tile.label} · ${displaySize(tile.size)} · ${share(tile)}%${tile.entry ? ` · ${tile.entry.Files} files` : ''}`}
-            on:mouseenter={() => (hovered = tile.key)}
-            on:mouseleave={() => (hovered = '')}
+            on:mouseenter={(event) => {
+              hovered = tile.key
+              tip = {
+                x: event.clientX + 14, y: event.clientY + 14,
+                text: `${tile.label} · ${displaySize(tile.size)} · ${share(tile)}%${tile.entry ? ` · ${tile.entry.Files} files` : ''}`
+              }
+            }}
+            on:mousemove={(event) => { if (tip) tip = { ...tip, x: event.clientX + 14, y: event.clientY + 14 } }}
+            on:mouseleave={() => { hovered = ''; tip = null }}
             on:click={() => {
               if (tile.dust) dustOpen = true
               else if (tile.entry) descend(tile.entry.Path)
@@ -734,6 +742,10 @@
       </footer>
     {/if}
   </div>
+
+  {#if tip}
+    <span class="hover-tip" role="tooltip" style={`left: ${tip.x}px; top: ${tip.y}px;`}>{tip.text}</span>
+  {/if}
 
   {#if menu}
     <div class="context-menu" style={`left: ${menu.x}px; top: ${menu.y}px;`} role="menu">
@@ -1242,6 +1254,20 @@
     cursor: default;
     opacity: 0.45;
   }
+  .hover-tip {
+    position: fixed;
+    z-index: 30;
+    max-width: 320px;
+    padding: 5px 9px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 8px;
+    background: #16181b;
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
   .context-menu {
     position: fixed;
     z-index: 20;
