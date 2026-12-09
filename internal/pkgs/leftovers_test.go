@@ -52,12 +52,15 @@ func TestDiscoverPacmanApp(t *testing.T) {
 	if application == nil || application.Label != "application" || application.Tier != "proven" || !application.Default {
 		t.Fatalf("application row = %+v", application)
 	}
-	config := find(rows, filepath.Join(home, ".config", "MyEditor"))
-	if config == nil || config.Label != "config" || config.Size != 100 || config.Tier != "probable" {
+	config := find(rows, filepath.Join(home, ".config", "MyEditor", "settings.json"))
+	if config == nil || config.Label != ClassSettings || config.Size != 100 || config.Tier != "risk" || config.Default {
 		t.Fatalf("config row = %+v", config)
 	}
-	cache := find(rows, filepath.Join(home, ".cache", "my-editor", "Cache"))
-	if cache == nil || cache.Label != "cache" || cache.Size != 50 {
+	if find(rows, filepath.Join(home, ".config", "MyEditor")) != nil {
+		t.Fatal("the whole app config folder was offered as one row")
+	}
+	cache := find(rows, filepath.Join(home, ".cache", "my-editor"))
+	if cache == nil || cache.Label != ClassCache || cache.Size != 50 || !cache.Default {
 		t.Fatalf("cache row = %+v", cache)
 	}
 	if find(rows, filepath.Join(home, ".ssh", "myeditor")) != nil {
@@ -151,5 +154,62 @@ func TestDiscoverSpeculativeIsNeverTicked(t *testing.T) {
 	row := find(rows, filepath.Join(home, ".config", "myeditor-backup"))
 	if row == nil || row.Tier != "speculative" || row.Default {
 		t.Fatalf("speculative row = %+v", row)
+	}
+}
+
+func TestDiscoverSplitsElectronAppData(t *testing.T) {
+	home := t.TempDir()
+	code := filepath.Join(home, ".config", "Code")
+	for name, size := range map[string]int{
+		"Cache": 10, "CachedData": 20, "Code Cache": 30, "GPUCache": 40, "Crashpad": 5,
+		"logs": 6, "blob_storage": 7, "workspaceStorage": 50, "History": 8,
+		"User": 9, "Cookies": 11, "Local Storage": 12,
+	} {
+		write(t, filepath.Join(code, name, "x"), size)
+	}
+	write(t, filepath.Join(home, ".vscode", "extensions", "a", "f"), 13)
+
+	rows, err := Discover(home, Identity{
+		Name: "Code", Package: "code", ExecBase: "code",
+		DesktopFile: "/usr/share/applications/code.desktop", Source: "pacman",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if find(rows, code) != nil {
+		t.Fatal("the whole ~/.config/Code folder was offered as one row")
+	}
+	cases := []struct {
+		name  string
+		label string
+		tier  string
+		tick  bool
+	}{
+		{"Cache", ClassCache, "safe", true},
+		{"Code Cache", ClassCache, "safe", true},
+		{"blob_storage", ClassCache, "safe", true},
+		{"logs", ClassCache, "safe", true},
+		{"workspaceStorage", ClassWorkspace, "review", false},
+		{"History", ClassWorkspace, "review", false},
+		{"User", ClassSettings, "risk", false},
+		{"Cookies", ClassSignIn, "risk", false},
+		{"Local Storage", ClassSignIn, "risk", false},
+	}
+	for _, test := range cases {
+		row := find(rows, filepath.Join(code, test.name))
+		if row == nil {
+			t.Fatalf("missing row for %s", test.name)
+		}
+		if row.Label != test.label || row.Tier != test.tier || row.Default != test.tick {
+			t.Fatalf("%s = %+v, want %s/%s/tick %t", test.name, row, test.label, test.tier, test.tick)
+		}
+	}
+	extensions := find(rows, filepath.Join(home, ".vscode", "extensions"))
+	if extensions == nil || extensions.Label != ClassSettings || extensions.Default {
+		t.Fatalf("extensions row = %+v", extensions)
+	}
+	user := find(rows, filepath.Join(code, "User"))
+	if user.Size != 9 {
+		t.Fatalf("user settings size = %d, want 9", user.Size)
 	}
 }

@@ -24,6 +24,7 @@ type Application struct {
 	DesktopFile     string
 	Exec            string
 	Icon            string
+	Sources         []string
 	StartupWMClass  string
 	Categories      []string
 	Size            int64
@@ -130,6 +131,7 @@ func Applications() ([]Application, error) {
 			applications[index].UpdateAvailable = pkg.UpdateAvailable
 		}
 	}
+	applications = mergeApplications(applications)
 	sort.Slice(applications, func(i, j int) bool {
 		if applications[i].Name == applications[j].Name {
 			return applications[i].DesktopFile < applications[j].DesktopFile
@@ -137,6 +139,84 @@ func Applications() ([]Application, error) {
 		return strings.ToLower(applications[i].Name) < strings.ToLower(applications[j].Name)
 	})
 	return applications, nil
+}
+
+// mergeApplications folds desktop entries that describe the same app into one row.
+func mergeApplications(applications []Application) []Application {
+	order := make([]string, 0, len(applications))
+	byKey := make(map[string]*Application, len(applications))
+	for _, app := range applications {
+		key := mergeKey(app)
+		existing, ok := byKey[key]
+		if !ok {
+			copied := app
+			copied.Sources = uniqueSource(copied.Sources, app.Source)
+			byKey[key] = &copied
+			order = append(order, key)
+			continue
+		}
+		existing.Sources = uniqueSource(existing.Sources, app.Source)
+		if existing.Package == "" && app.Package != "" {
+			existing.Package = app.Package
+			existing.Version = app.Version
+			existing.Size = app.Size
+			existing.UpdateAvailable = app.UpdateAvailable
+			existing.Source = app.Source
+		}
+		if existing.Icon == "" {
+			existing.Icon = app.Icon
+		}
+		if existing.StartupWMClass == "" {
+			existing.StartupWMClass = app.StartupWMClass
+		}
+		if existing.Exec == "" {
+			existing.Exec = app.Exec
+		}
+		if !strings.HasPrefix(existing.DesktopFile, "/usr") && strings.HasPrefix(app.DesktopFile, "/usr") {
+			existing.DesktopFile = app.DesktopFile
+		}
+	}
+	merged := make([]Application, 0, len(order))
+	for _, key := range order {
+		merged = append(merged, *byKey[key])
+	}
+	return merged
+}
+
+func uniqueSource(sources []string, source string) []string {
+	if source == "" {
+		return sources
+	}
+	for _, existing := range sources {
+		if existing == source {
+			return sources
+		}
+	}
+	return append(sources, source)
+}
+
+func mergeKey(app Application) string {
+	if app.Package != "" {
+		return "pkg:" + app.Package
+	}
+	if app.StartupWMClass != "" {
+		return "wm:" + strings.ToLower(app.StartupWMClass)
+	}
+	if app.Exec != "" {
+		return "exec:" + strings.ToLower(strings.Fields(app.Exec)[0])
+	}
+	if app.Icon != "" {
+		return "icon:" + strings.ToLower(app.Icon)
+	}
+	return "name:" + strings.ToLower(app.Name)
+}
+
+// isMimeHandler reports entries that only register a url or mime type.
+func isMimeHandler(values map[string]string) bool {
+	if !strings.Contains(values["Categories"], "X-MimeTypesSupported") {
+		return false
+	}
+	return strings.TrimSpace(values["Exec"]) == "" || strings.HasPrefix(strings.TrimSpace(values["Exec"]), "xdg-open")
 }
 
 func parseDesktopEntry(file *os.File) (map[string]string, error) {
@@ -168,6 +248,9 @@ func applicationFromEntry(path string, root desktopRoot, values map[string]strin
 	name := strings.TrimSpace(values["Name"])
 	execLine := strings.TrimSpace(values["Exec"])
 	if name == "" || values["NoDisplay"] == "true" || values["Hidden"] == "true" {
+		return Application{}, false
+	}
+	if isMimeHandler(values) {
 		return Application{}, false
 	}
 	if execLine == "" && values["DBusActivatable"] != "true" {

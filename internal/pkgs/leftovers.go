@@ -138,6 +138,7 @@ type scanner struct {
 	rows     []Leftover
 	seen     map[string]bool
 	inUse    map[string]string
+	running  string
 }
 
 // Discover finds every leftover for an identity under home. It never follows
@@ -151,6 +152,7 @@ func Discover(home string, identity Identity) ([]Leftover, error) {
 		return nil, errors.New("home directory is not a real directory")
 	}
 	current := scanner{home: home, identity: identity, seen: map[string]bool{}, inUse: inUsePaths()}
+	current.running = runningApp(identity)
 	current.scan()
 	sort.SliceStable(current.rows, func(i, j int) bool {
 		left, right := current.rows[i], current.rows[j]
@@ -184,12 +186,12 @@ func (s *scanner) scan() {
 	// application: the package, flatpak or the app's own binary
 	if identity.Package != "" && identity.Source != "flatpak" {
 		s.add(Leftover{
-			Path: "pacman package " + identity.Package, Label: "application", Tier: "proven",
+			Path: "pacman package " + identity.Package, Label: ClassApplication, Tier: "proven",
 			Kind: "pacman", Package: identity.Package, Default: true,
 		})
 	}
 	if identity.FlatpakID != "" {
-		s.add(Leftover{Path: "flatpak " + identity.FlatpakID, Label: "application", Tier: "proven", Kind: "flatpak", Package: identity.FlatpakID, Default: true})
+		s.add(Leftover{Path: "flatpak " + identity.FlatpakID, Label: ClassApplication, Tier: "proven", Kind: "flatpak", Package: identity.FlatpakID, Default: true})
 		s.addRoot(filepath.Join(home, ".var", "app", identity.FlatpakID), "app data", "proven", true)
 	}
 
@@ -214,6 +216,9 @@ func (s *scanner) scan() {
 	variantSet := map[string]bool{}
 	for _, variant := range variants {
 		variantSet[variant] = true
+		for _, extra := range KnownAppExtra(variant) {
+			s.addClassified(filepath.Join(home, extra.Path), extra.Class)
+		}
 	}
 	roots := []struct {
 		path  string
@@ -235,15 +240,15 @@ func (s *scanner) scan() {
 				continue
 			}
 			target := filepath.Join(root.path, entry.Name())
-			s.addRoot(target, root.label, "probable", true)
 			if root.label == "cache" {
-				for _, cacheName := range []string{"Cache", "Code Cache", "GPUCache", "Crashpad", "blob_storage", "Service Worker"} {
-					s.addRoot(filepath.Join(target, cacheName), "cache", "probable", true)
-				}
+				s.addClassified(target, Class{Label: ClassCache, Tier: "safe", Cache: true})
+				continue
 			}
-			if root.label == "app data" && strings.Contains(root.path, filepath.Join(".local", "state")) {
-				s.addRoot(filepath.Join(target, "logs"), "logs", "probable", true)
+			fallback := Class{Label: ClassAppData, Tier: "review"}
+			if strings.Contains(root.path, filepath.Join(".config")) {
+				fallback = Class{Label: ClassSettings, Tier: "risk", Data: true}
 			}
+			s.addSplit(target, fallback, isBrowser(lower))
 		}
 	}
 
@@ -292,6 +297,71 @@ func (s *scanner) scanUnits() {
 			}
 		}
 	}
+}
+
+var browserNames = map[string]bool{
+	"chromium": true, "chrome": true, "google-chrome": true, "brave": true, "brave-browser": true,
+	"firefox": true, "zen": true, "vivaldi": true, "opera": true, "thorium": true,
+}
+
+func isBrowser(name string) bool {
+	return browserNames[name]
+}
+
+func (s *scanner) addSplit(dir string, fallback Class, browserOnly bool) {
+	info, err := os.Lstat(dir)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || Never(dir) {
+		return
+	}
+	if !info.IsDir() {
+		s.addClassified(dir, fallback)
+		return
+	}
+	children, err := os.ReadDir(dir)
+	if err != nil || len(children) == 0 {
+		s.addClassified(dir, fallback)
+		return
+	}
+	for _, child := range children {
+		if child.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		class := ClassifyName(child.Name())
+		if browserOnly && !class.Cache {
+			continue
+		}
+		s.addClassified(filepath.Join(dir, child.Name()), class)
+	}
+	s.seen[dir] = true
+}
+
+func (s *scanner) addClassified(path string, class Class) {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || Never(path) || s.seen[path] {
+		return
+	}
+	row := Leftover{Path: path, Label: class.Label, Tier: class.Tier, Kind: "file", Directory: info.IsDir()}
+	if inUse := s.inUse[path]; inUse != "" {
+		row.InUse = inUse
+	} else if class.Cache && s.running != "" {
+		row.InUse = s.running
+	} else if info.IsDir() {
+		row.Size, row.Files = walkSize(path, s.home)
+		row.Empty = row.Size == 0
+	} else {
+		row.Size = info.Size()
+		row.Files = 1
+		row.Empty = info.Size() == 0
+	}
+	if info.IsDir() {
+		if handle, err := os.Open(path); err != nil {
+			row.NoAccess = true
+		} else {
+			handle.Close()
+		}
+	}
+	row.Default = (class.Cache || class.Label == ClassApplication) && row.InUse == "" && !row.NoAccess
+	s.add(row)
 }
 
 func (s *scanner) addRoot(path, label, tier string, ticked bool) {
@@ -378,6 +448,43 @@ func walkSize(path, home string) (int64, int64) {
 		return nil
 	})
 	return size, files
+}
+
+// runningApp returns the process name when the app's main binary is running.
+func runningApp(identity Identity) string {
+	needles := []string{strings.ToLower(identity.ExecBase), strings.ToLower(filepath.Base(identity.Name))}
+	for name := range processNames() {
+		for _, needle := range needles {
+			if needle != "" && needle != "." && name == needle {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// processNames returns the running process basenames.
+func processNames() map[string]bool {
+	names := map[string]bool{}
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return names
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if cmdline, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline")); err == nil {
+			fields := strings.Fields(strings.ReplaceAll(string(cmdline), "\x00", " "))
+			if len(fields) > 0 {
+				names[strings.ToLower(filepath.Base(fields[0]))] = true
+			}
+		}
+		if exe, err := os.Readlink(filepath.Join("/proc", entry.Name(), "exe")); err == nil {
+			names[strings.ToLower(filepath.Base(exe))] = true
+		}
+	}
+	return names
 }
 
 // inUsePaths maps a path prefix to the process name that holds it.

@@ -127,11 +127,25 @@
     return on === rows.length ? 'on' : 'mixed'
   }
 
+  function uninstallRows() {
+    if (!detail) return []
+    return detail.Rows.filter((row) =>
+      !row.NoAccess && !row.InUse && ['application', 'desktop entry', 'icon', 'autostart entry', 'systemd user unit'].includes(row.Label)
+    )
+  }
+
   function toggleHeader() {
     if (!detail) return
-    const rows = detail.Rows.filter((row) => row.Tier !== 'speculative' && !row.NoAccess && !row.InUse)
-    ticked = headerState() === 'on' ? new Set() : new Set(rows.map((row) => row.Path))
+    const rows = uninstallRows()
+    ticked = rows.length && rows.every((row) => ticked.has(row.Path)) ? new Set() : new Set(rows.map((row) => row.Path))
   }
+
+  function cachesOnly() {
+    if (!detail) return
+    ticked = new Set(detail.Rows.filter((row) => row.Label === 'cache' && !row.NoAccess && !row.InUse).map((row) => row.Path))
+  }
+
+  $: onlyCaches = tickedRows.length > 0 && tickedRows.every((row) => row.Label === 'cache')
 
   function tickDataRows() {
     if (!detail) return
@@ -305,6 +319,7 @@
                   <span class="expanded-removes">
                     removes {displaySize(removesSize)}{moreSize > 0 ? ` · ${displaySize(moreSize)} more to review` : ''}
                   </span>
+                  <button type="button" class="caches-only" on:click={cachesOnly}>caches only</button>
                   <button type="button" class="expanded-caret" aria-label="collapse" on:click={() => (expandedId = '')}>⌃</button>
                   <input
                     type="checkbox"
@@ -383,7 +398,7 @@
     {/if}
     <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size} title={selectedIds.size ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
     {#if expandedId && tickedRows.length}
-      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">remove {tickedRows.length}</button>
+      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">{onlyCaches ? `clean up · ${displaySize(removesSize)}` : `remove ${tickedRows.length}`}</button>
     {:else}
       <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
     {/if}
@@ -663,6 +678,22 @@
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
     white-space: nowrap;
+  }
+
+  .caches-only {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid rgba(227, 145, 127, 0.35);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--screen-accent);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .caches-only:hover {
+    background: rgba(227, 145, 127, 0.12);
   }
 
   .expanded-caret {
