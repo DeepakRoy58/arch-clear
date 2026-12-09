@@ -20,6 +20,14 @@ jobs:
             webkit2gtk-4.1 gtk3 pkgconf base-devel git \
             chromium shellcheck ruff gitleaks golangci-lint govulncheck
 
+      - name: frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: frontend build
+        working-directory: frontend
+        run: npm run build
+
       - name: go vet
         run: go vet -tags webkit2_41 ./...
 
@@ -32,9 +40,6 @@ jobs:
       - name: go tests
         run: go test -race ./...
 
-      - name: frontend dependencies
-        working-directory: frontend
-        run: npm ci
 
       - name: frontend types
         working-directory: frontend
