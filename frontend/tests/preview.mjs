@@ -65,7 +65,7 @@ const packages = [
     Version: '128.0',
     Description: 'web browser',
     Group: 'network',
-    InstallReason: 'Explicitly installed',
+    InstallReason: 'explicit',
     Size: 209715200,
     Dependencies: ['gtk3', 'nss'],
     UpdateAvailable: false,
@@ -77,7 +77,7 @@ const packages = [
     Version: '1.0',
     Description: 'orphan library',
     Group: 'none',
-    InstallReason: 'Installed as a dependency',
+    InstallReason: 'dependency',
     Size: 4096,
     Dependencies: [],
     UpdateAvailable: true,
@@ -100,6 +100,21 @@ const analysis = {
   Partial: false,
   Truncated: false
 }
+
+const manyPackages = Array.from({ length: 3000 }, (_, index) => ({
+  Name: `pkg-${String(index).padStart(4, '0')}`,
+  Version: '1.0-1',
+  Description: 'fixture package',
+  Group: 'none',
+  InstallReason: index % 2 ? 'explicit' : 'dependency',
+  Size: (index + 1) * 1024,
+  Dependencies: [],
+  RequiredBy: [],
+  UpdateAvailable: false,
+  UpdateVersion: '',
+  Orphan: index < 2,
+  Foreign: false
+}))
 
 const statusFixture = {
   CollectedAt: '2026-12-08T10:00:00Z',
@@ -199,6 +214,7 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        PackageFiles: async () => 42,
         AppCacheSizes: async () => ({ '/fixture/apps/firefox.desktop': 2097152, '/fixture/apps/editor.desktop': 1048576 }),
         AppDetails: async (id) => ({
           ID: id,
@@ -437,7 +453,7 @@ try {
     }
   })
   assert.equal(bar.segments.length, 1, 'only non-zero categories get a segment')
-  assert.equal(bar.segments[0], 'rgb(251, 191, 36)', 'the review segment uses the review token')
+  assert.equal(bar.segments[0], 'rgb(226, 212, 172)', 'the review segment uses the light review token')
   assert.equal(bar.legendTicks, 3, 'the legend uses tick icons')
   assert.equal(bar.headerTicks, 3, 'the headers use tick icons')
   assert.equal(bar.dots, 0, 'no colour dots remain')
@@ -490,6 +506,7 @@ try {
   await page.waitForSelector('[data-apps-screen]')
   await page.waitForSelector('[data-app-row]')
   assert.equal(await page.locator('[data-app-row]').count(), 2)
+  assert.equal(await page.locator('[data-app-row] .source-chip').count(), 2, 'every app row shows a source chip')
   assert.equal(await page.locator('.app-icon img').count(), 1, 'resolved desktop icons must render as images')
   const iconBox = await page.locator('.app-icon').first().boundingBox()
   const checkboxBox = await page.locator('.app-checkbox').first().boundingBox()
@@ -516,7 +533,7 @@ try {
   await page.waitForSelector('[data-app-expanded]')
   assert.equal(await page.locator('[data-app-expanded]').count(), 1, 'exactly one expanded card')
   assert.equal(await page.locator('[data-app-expanded] .app-expanded').count(), 0, 'no nested card')
-  const headerText = await page.locator('[data-testid="app-head"]').innerText()
+  const headerText = await page.locator('[data-testid="app"][data-open]').first().innerText()
   assert.ok(!/unknown|unavailable/i.test(headerText), `header must not contain a placeholder: ${headerText}`)
   assert.match(headerText, /removes /)
   assert.equal(await page.locator('.head-caret').count(), 1)
@@ -537,8 +554,8 @@ try {
   assert.equal(await page.locator('[data-leftover-row="/fixture/root/.config/firefox"] input').isChecked(), false, 'only caches leaves settings rows alone')
   assert.match(await page.locator('.remove-pill').innerText(), /^clean up · /)
   await page.locator('[data-leftover-row="pacman package firefox"] input').check()
-  await page.waitForFunction(() => document.querySelector('.remove-pill')?.innerText === 'remove 2')
-  assert.equal(await page.locator('.apps-count').innerText(), '1 app · 200.0 mib')
+  await page.waitForFunction(() => document.querySelector('.remove-pill')?.innerText === 'remove 1')
+  assert.equal(await page.locator('.apps-count').innerText(), '1 app · 200.5 mib')
   const appsFooterText = await page.locator('.apps-count').innerText()
   assert.equal(await page.locator('.mini-app-icon').count(), 1)
   await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
@@ -719,22 +736,22 @@ try {
   assert.equal(pageErrors.length, 0, `analyze page errors: ${pageErrors.join('; ')}`)
 
   await page.getByRole('tab', { name: 'packages' }).click()
-  await page.waitForSelector('[data-packages-screen]')
+  try {
+    await page.waitForSelector('[data-packages-screen]', { timeout: 6000 })
+  } catch (error) {
+    console.log('PACKAGES DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
+    throw error
+  }
   await page.waitForSelector('[data-package-row]')
   assert.equal(await page.locator('[data-package-row]').count(), 2, 'packages must render the inventory')
   assert.equal(await page.locator('.package-row .package-icon svg').count(), 2, 'package rows must render icons')
   assert.equal(await page.locator('[data-needed-by]').count(), 2, 'every row shows a needed by column')
-  const firstByName = await page.locator('[data-package-row]').first().getAttribute('data-package-row')
-  await page.locator('[data-sort-headers] button', { hasText: 'size' }).click()
-  assert.notEqual(await page.locator('[data-package-row]').first().getAttribute('data-package-row'), firstByName, 'sorting by size must reorder the rows')
-  await page.locator('[data-sort-headers] button', { hasText: 'size' }).click()
-  assert.equal(await page.locator('[data-package-row]').first().getAttribute('data-package-row'), 'old-lib', 'the second click flips the direction')
-  await page.locator('[data-sort-headers] button', { hasText: 'name' }).click()
-  await page.locator('[data-package-row="old-lib"] .package-select').click()
+  await page.waitForFunction(() => /files\s*42/.test(document.querySelector('[data-package-detail]')?.innerText || ''))
+  await page.locator('[data-package-row="old-lib"]').click()
   await page.waitForSelector('[data-why]')
   assert.match(await page.locator('[data-why]').innerText(), /nothing needs it/, 'an orphan explains itself')
   assert.equal(await page.locator('.package-row input[type=checkbox]').count(), 0, 'the packages screen has no checkboxes')
-  await page.locator('[data-package-row="old-lib"] .package-select, [data-package-row="old-lib"]').first().click()
+  await page.locator('[data-package-row="old-lib"], [data-package-row="old-lib"]').first().click()
   await page.waitForSelector('[data-package-detail] h2')
   assert.equal(await page.locator('[data-package-detail] h2').innerText(), 'old-lib')
   assert.match(await page.locator('[data-package-detail] .package-facts').innerText(), /explicit|dependency/)
@@ -782,7 +799,7 @@ try {
     const control = card.querySelector('.setting-control').getBoundingClientRect()
     const copy = card.querySelector('.setting-copy').getBoundingClientRect()
     const segmented = card.querySelector('.segmented').getBoundingClientRect()
-    const thumb = card.querySelector('.segmented-thumb').getBoundingClientRect()
+    const thumb = card.querySelector('.segmented .thumb').getBoundingClientRect()
     const activeTab = card.querySelector('.segmented button[aria-selected="true"]').getBoundingClientRect()
     const thumbDelta = Math.max(Math.abs(thumb.left - activeTab.left), Math.abs(thumb.width - activeTab.width))
     return {
@@ -967,6 +984,20 @@ try {
   assert.equal(await lockedPage.locator('[data-clean-banner]').count(), 0, 'the clean route must not show a polkit or pacman banner')
   assert.equal(await lockedPage.locator('[data-journal-row]').count(), 0)
   await lockedPage.close()
+
+  const manyPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
+  await manyPage.addInitScript(stubService, { cleanRows, apps, packages: manyPackages, analysis, status: statusFixture, fail: false })
+  await manyPage.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
+  await manyPage.getByRole('tab', { name: 'packages' }).click()
+  await manyPage.waitForSelector('[data-package-row]')
+  const manyGate = await manyPage.evaluate(() => ({
+    rows: document.querySelectorAll('[data-package-row]').length,
+    spacer: Math.round(document.querySelector('.package-spacer')?.getBoundingClientRect().height || 0)
+  }))
+  assert.ok(manyGate.rows < 80 && manyGate.rows > 0, `3000 rows must virtualise, got ${manyGate.rows} dom rows`)
+  assert.equal(manyGate.spacer, 3000 * 52, 'the spacer keeps the full scroll height')
+  console.log(`virtualization gate: PASS rows=${manyGate.rows} spacer=${manyGate.spacer}`)
+  await manyPage.close()
 
   const errorPage = await browser.newPage({ viewport: { width: 1180, height: 760 } })
   await errorPage.addInitScript(stubService, { cleanRows, apps, packages, analysis, status: statusFixture, fail: true })

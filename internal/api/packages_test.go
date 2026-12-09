@@ -170,6 +170,27 @@ func TestExecutePackageRemovalUninstallsFlatpak(t *testing.T) {
 	}
 }
 
+func TestPackageFilesCountsOwnedFiles(t *testing.T) {
+	previous := runCommand
+	runCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name != "pacman" || args[0] != "-Ql" || args[1] != "firefox" {
+			t.Fatalf("unexpected command %s %v", name, args)
+		}
+		return []byte("firefox /usr/lib/firefox/firefox\nfirefox /usr/share/applications/firefox.desktop\n"), nil
+	}
+	t.Cleanup(func() { runCommand = previous })
+	count, err := NewService(nil).PackageFiles("firefox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("count = %d, want 2", count)
+	}
+	if _, err := NewService(nil).PackageFiles("-rf"); err == nil {
+		t.Fatal("a flag like name must be refused")
+	}
+}
+
 func TestWhyChainWalksToAnExplicitPackage(t *testing.T) {
 	packages := []hostdata.Package{
 		{Name: "a52dec", InstallReason: "dependency", RequiredBy: []string{"ffmpeg"}},
