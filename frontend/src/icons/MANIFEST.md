@@ -19,6 +19,10 @@ the `--font-ui` interface scale.
 | disk | filesystem and disk rows |
 | icon-neutral | fallback when no desktop icon resolves |
 
+Names that kubai does not provide (shield-check, triangle-alert, skull, check,
+chevron-right, lock, folder, file, drive, layers, alarm-clock) come from
+lucide-svelte, imported one by one so only those components ship.
+
 Application rows use the real desktop entry icon instead. Go resolves `Icon=`
 through `hicolor`, the installed themes and `/usr/share/pixmaps`, then serves
 the bytes as a data URI. `icon-neutral` is only the last resort.
