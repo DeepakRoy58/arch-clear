@@ -150,7 +150,7 @@ check_libraries() {
     fi
     case ":$PATH:" in
         *":$HOME/.local/bin:"*) ;;
-        *) say "add it to your path: export PATH=\\"\\$HOME/.local/bin:\\$PATH\\"" ;;
+        *) say 'add it to your path: export PATH="$HOME/.local/bin:$PATH"' ;;
     esac
 }
 
