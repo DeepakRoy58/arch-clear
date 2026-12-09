@@ -1,9 +1,11 @@
 name: ci
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     container:
       image: archlinux/archlinux:latest
@@ -15,51 +17,56 @@ jobs:
         run: |
           pacman -Sy --needed --noconfirm \
             go nodejs npm python \
-            webkit2gtk-4.1 gtk3 pkgconf base-devel chromium \
-            shellcheck ruff gitleaks golangci-lint govulncheck
+            webkit2gtk-4.1 gtk3 pkgconf base-devel git \
+            chromium shellcheck ruff gitleaks golangci-lint govulncheck
 
-      - name: node.js checks
-        run: |
-          cd "$GITHUB_WORKSPACE/frontend"
-          npm ci
-          npm run check
-          npm test
-          npm run test:preview
+      - name: go vet
+        run: go vet -tags webkit2_41 ./...
 
-      - name: go checks
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          go vet -tags webkit2_41 ./...
-          golangci-lint run ./...
-          govulncheck ./...
-          go test -race ./...
+      - name: go lint
+        run: golangci-lint run ./...
+
+      - name: go vulnerabilities
+        run: govulncheck ./...
+
+      - name: go tests
+        run: go test -race ./...
+
+      - name: frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: frontend types
+        working-directory: frontend
+        run: npm run check
+
+      - name: frontend unit tests
+        working-directory: frontend
+        run: npm test
+
+      - name: frontend preview gates
+        working-directory: frontend
+        run: npm run test:preview
 
       - name: design lint
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          bash tools/design-lint.sh
+        run: bash tools/design-lint.sh
 
       - name: shell lint
         run: |
-          cd "$GITHUB_WORKSPACE"
-          find . -type f \( -name '*.sh' -o -name 'AppRun' \) -not -path './.git/*' -not -path './frontend/node_modules/*' -print0 | xargs -0 -r shellcheck
+          mapfile -d '' files < <(git ls-files -z '*.sh' 'AppRun')
+          shellcheck "${files[@]}"
 
       - name: python lint
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          ruff check tools/
+        run: ruff check tools/
 
       - name: readme lint
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          python3 tools/readme_lint.py
+        run: python3 tools/readme_lint.py
 
       - name: privacy check
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          tools/privacy-check.sh
+        run: bash tools/privacy-check.sh
+
+      - name: installer tests
+        run: bash scripts/test-install.sh
 
       - name: smoke test
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          tools/smoke.sh
+        run: bash tools/smoke.sh
