@@ -21,6 +21,7 @@ type Package struct {
 	InstallReason   string
 	Size            int64
 	Dependencies    []string
+	RequiredBy      []string
 	UpdateAvailable bool
 	UpdateVersion   string
 	Orphan          bool
@@ -120,6 +121,9 @@ func parsePackageInfo(output string) []Package {
 			if current.Dependencies == nil {
 				current.Dependencies = []string{}
 			}
+			if current.RequiredBy == nil {
+				current.RequiredBy = []string{}
+			}
 			packages = append(packages, current)
 		}
 		current = Package{}
@@ -155,6 +159,12 @@ func parsePackageInfo(output string) []Package {
 			}
 		case "Install Reason":
 			current.InstallReason = normalizeInstallReason(value)
+		case "Required By":
+			for _, name := range strings.Fields(value) {
+				if name != "None" {
+					current.RequiredBy = append(current.RequiredBy, name)
+				}
+			}
 		}
 	}
 	flush()

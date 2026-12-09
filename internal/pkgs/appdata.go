@@ -16,14 +16,15 @@ const (
 	ClassAppData     = "app data"
 )
 
-var cacheNames = nameSet(
-	"cache", "caches", "code cache", "gpucache", "cacheddata", "cachedextensionvsixs",
-	"cachedprofilesdata", "shadercache", "grshadercache", "dawncache", "crashpad",
-	"crash reports", "crashes", "logs", "log", "tmp", "temp", "thumbnails",
-	"blob_storage", "service worker", "cachestorage", "htmlcache", "media_cache",
-	"minidumps", "gpu_cache", "dawndatacache", "dawngraphitecache", "shader_cache",
-	"cache2", "startupcache", "jumpListCache", "OfflineCache", "thumbnails",
-)
+var gpuCacheNames = nameSet("gpucache", "dawngraphitecache", "dawnwebgpucache", "grshadercache", "shadercache", "shader_cache", "dawncache", "dawncache", "gpu_cache", "dawndatacache")
+
+var crashNames = nameSet("crashpad", "crash reports", "crashes", "minidumps")
+
+var logNames = nameSet("logs", "log")
+
+var electronCacheNames = nameSet("cache", "caches", "code cache", "cacheddata", "cachedextensionvsixs", "cachedprofilesdata", "blob_storage", "service worker", "cachestorage", "htmlcache", "media_cache", "cache2", "startupcache", "jumplistcache", "offlinecache")
+
+var otherCacheNames = nameSet("tmp", "temp", "thumbnails")
 
 var workspaceNames = nameSet(
 	"workspacestorage", "history", "backups", "session restore", "sessions",
@@ -49,6 +50,19 @@ func nameSet(values ...string) map[string]bool {
 	return set
 }
 
+// CacheLabels are every label that counts as a regenerable cache.
+var CacheLabels = []string{"cache", "electron cache", "gpu cache", "crash reports", "logs", "thumbnails", "temporary cache", "app cache", "browser cache"}
+
+// IsCacheLabel reports whether a label is a cache label.
+func IsCacheLabel(label string) bool {
+	for _, value := range CacheLabels {
+		if value == label {
+			return true
+		}
+	}
+	return false
+}
+
 // Class is one classification of a path inside an application folder.
 type Class struct {
 	Label string
@@ -62,8 +76,16 @@ type Class struct {
 func ClassifyName(name string) Class {
 	lower := strings.ToLower(strings.TrimSpace(name))
 	switch {
-	case cacheNames[lower]:
-		return Class{Label: ClassCache, Tier: "safe", Cache: true}
+	case gpuCacheNames[lower]:
+		return Class{Label: "gpu cache", Tier: "safe", Cache: true}
+	case crashNames[lower]:
+		return Class{Label: "crash reports", Tier: "safe", Cache: true}
+	case logNames[lower]:
+		return Class{Label: "logs", Tier: "safe", Cache: true}
+	case electronCacheNames[lower]:
+		return Class{Label: "electron cache", Tier: "safe", Cache: true}
+	case otherCacheNames[lower]:
+		return Class{Label: "thumbnails", Tier: "safe", Cache: true}
 	case signInNames[lower]:
 		return Class{Label: ClassSignIn, Tier: "risk", Data: true, Signs: true}
 	case workspaceNames[lower]:
