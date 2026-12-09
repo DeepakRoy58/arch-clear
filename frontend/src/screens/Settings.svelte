@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import Icon from '../icons/Icon.svelte'
   import Confirm from '../parts/Confirm.svelte'
+  import Segmented from '../parts/Segmented.svelte'
   import { displaySize } from '../displaySize'
 
   export let service
@@ -166,12 +167,7 @@
           <div class="setting-row" data-setting-row="reviewItems">
             <div class="setting-copy"><strong>review items</strong><span>where items in the review tier go</span></div>
             <div class="setting-control">
-              <div class="segmented" role="tablist" aria-label="review items">
-                <span class="segmented-thumb" style={`--index: ${current.ReviewItems === 'delete' ? 1 : 0}; --count: 2`}></span>
-                {#each [{ value: 'trash', label: 'trash' }, { value: 'delete', label: 'delete' }] as option (option.value)}
-                  <button type="button" role="tab" aria-selected={current.ReviewItems === option.value} tabindex={current.ReviewItems === option.value ? 0 : -1} on:click={() => setValue('ReviewItems', option.value)}>{option.label}</button>
-                {/each}
-              </div>
+              <Segmented options={['trash', 'delete']} value={current.ReviewItems} label="review items" onchange={(option) => setValue('ReviewItems', option)} />
             </div>
           </div>
         </section>
@@ -186,12 +182,7 @@
           <div class="setting-row" data-setting-row="reduceMotion">
             <div class="setting-copy"><strong>reduce motion</strong><span>follows your desktop by default</span></div>
             <div class="setting-control">
-              <div class="segmented" role="tablist" aria-label="reduce motion">
-                <span class="segmented-thumb" style={`--index: ${['system', 'on', 'off'].indexOf(current.ReduceMotion)}; --count: 3`}></span>
-                {#each [{ value: 'system', label: 'system' }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }] as option (option.value)}
-                  <button type="button" role="tab" aria-selected={current.ReduceMotion === option.value} tabindex={current.ReduceMotion === option.value ? 0 : -1} on:click={() => setValue('ReduceMotion', option.value)}>{option.label}</button>
-                {/each}
-              </div>
+              <Segmented options={['system', 'on', 'off']} value={current.ReduceMotion} label="reduce motion" onchange={(option) => setValue('ReduceMotion', option)} />
             </div>
           </div>
         </section>

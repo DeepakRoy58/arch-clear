@@ -51,6 +51,10 @@
     activeTab = activeTab === tab ? 'clean' : tab
   }
 
+  function reportScreenError(error) {
+    console.error('screen failed:', error)
+  }
+
   function handleStartupError(event) {
     startupError = event?.reason?.message || event?.message || String(event)
   }
@@ -277,6 +281,7 @@
     </header>
 
     <main class="app-main" data-main-content>
+      <svelte:boundary onerror={reportScreenError}>
       {#if activeTab === 'clean'}
         <CleanScreen {service} {items} {selectedPaths} {selectedSize} {totalSize} onToggle={toggleSelection} onRescan={rescan} />
       {:else if activeTab === 'apps'}
@@ -292,6 +297,14 @@
       {:else}
         <Settings {service} />
       {/if}
+      {#snippet failed(screenError, reset)}
+        <div class="screen-error" role="alert">
+          <strong>this screen failed to load</strong>
+          <pre>{screenError?.message || String(screenError)}</pre>
+          <button type="button" on:click={reset}>try again</button>
+        </div>
+      {/snippet}
+      </svelte:boundary>
     </main>
 
     {#if activeTab === 'clean'}
@@ -502,6 +515,7 @@
 
   .app-window {
     position: relative;
+    scrollbar-gutter: auto;
     isolation: isolate;
     display: flex;
     flex-direction: column;

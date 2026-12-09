@@ -444,7 +444,15 @@ try {
 
   assert.equal(await page.locator('.cache-pill').count(), 0, 'no cache pill is allowed in a row')
   await page.getByRole('button', { name: 'select all caches' }).click()
-  await page.waitForFunction(() => /^2 caches/.test(document.querySelector('.cache-count')?.innerText || ''))
+  await page.waitForFunction(() => /^2 caches/.test(document.querySelector('.apps-count')?.innerText || ''))
+  const footerBox = await page.locator('[data-apps-footer]').boundingBox()
+  const navBox = await page.locator('.nav-pill').boundingBox()
+  const footerCenter = footerBox.x + footerBox.width / 2
+  const navCenter = navBox.x + navBox.width / 2
+  assert.ok(Math.abs(footerCenter - navCenter) <= 2, `footer must center on the nav axis: ${footerCenter} vs ${navCenter}`)
+  assert.ok(Math.abs(footerCenter - 590) <= 2, `footer must center on the window: ${footerCenter}`)
+  assert.ok(footerBox.width < 1180 * 0.7, `footer must be content width: ${footerBox.width}`)
+  assert.equal(Math.round(footerBox.height), 64)
   await page.getByRole('button', { name: 'Sort by cache' }).click()
   assert.equal(await page.locator('[data-app-row]').first().getAttribute('data-app-row'), '/fixture/apps/firefox.desktop', 'cache sort must put the biggest cache first')
   await page.getByRole('button', { name: 'clear selection' }).click()

@@ -163,6 +163,12 @@
 
   $: onlyCaches = tickedRows.length > 0 && tickedRows.every((row) => isCache(row))
   $: pickedPaths = cachePicks.map((pick) => pick.path)
+  $: appCount = new Set(tickedRows.filter((row) => row.Label === 'application').map((row) => row.Package)).size
+  $: onlyCacheRows = tickedRows.length > 0 && tickedRows.every((row) => isCache(row))
+  $: pillLabel = tickedRows.length
+    ? (onlyCacheRows ? `clean up · ${displaySize(removesSize)}` : `remove ${appCount}`)
+    : cachePicks.length ? `clean up · ${displaySize(pickedSize)}` : ''
+  $: footerVisible = tickedRows.length > 0 || cachePicks.length > 0
   $: footerLabel = (() => {
     if (tickedRows.length) {
       if (tickedRows.every((row) => isCache(row))) return `${tickedRows.length} caches · ${displaySize(removesSize)}`
@@ -328,7 +334,7 @@
   </header>
 
   <div class="apps-summary">
-    <strong>installed apps</strong>
+    <strong>installed apps{loading ? ' · reading…' : ''}</strong>
     <span>{sortedApps.length} apps · {displaySize(applications.reduce((total, app) => total + (app.Size || 0), 0))}{cacheSizes ? ` · ${displaySize(cacheTotal)} in caches` : ''}</span>
     <button type="button" class="select-caches" disabled={selectingCaches} on:click={selectAllCaches}>
       select all caches
@@ -428,40 +434,30 @@
     </div>
   {/if}
 
-  <footer class="apps-footer">
-    <span class="mini-icons" aria-hidden="true">
-      {#each selectedApps.slice(0, 5) as app (app.ID)}
-        <span class="mini-app-icon">
-          {#if app.Icon && app.Icon.startsWith('data:')}
-            <img src={app.Icon} alt="" />
-          {:else}
-            <Icon name="icon-neutral" size={12} />
-          {/if}
-        </span>
-      {/each}
-    </span>
-    <span class="apps-count">{footerLabel}</span>
-    {#if notice}
-      <span class="apps-notice" role="status">{notice}</span>
-    {/if}
-    {#if cachePicks.length && !(expandedId && detail)}
-      <span class="cache-count">{cachePicks.length} caches · {displaySize(pickedSize)}</span>
-    {/if}
-    {#if expandedId && detail}
-      <button type="button" class="text-action" on:click={tickDataRows}>also remove data</button>
-      <span class="dot" aria-hidden="true">·</span>
-      <button type="button" class="text-action" on:click={cachesOnly}>only caches</button>
-      <span class="dot" aria-hidden="true">·</span>
-    {/if}
-    <button type="button" class="text-action" on:click={clearSelection} disabled={!selectedIds.size && !cachePicks.length} title={selectedIds.size || cachePicks.length ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
-    {#if expandedId && tickedRows.length}
-      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">{onlyCaches ? `clean up · ${displaySize(removesSize)}` : `remove ${tickedRows.length}`}</button>
-    {:else if cachePicks.length}
-      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked caches">clean up · {displaySize(pickedSize)}</button>
-    {:else}
-      <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
-    {/if}
-  </footer>
+  {#if footerVisible}
+    <footer class="apps-footer" data-apps-footer>
+      <span class="mini-icons" aria-hidden="true">
+        {#each selectedApps.slice(0, 5) as app (app.ID)}
+          <span class="mini-app-icon">
+            {#if app.Icon && app.Icon.startsWith('data:')}
+              <img src={app.Icon} alt="" />
+            {:else}
+              <Icon name="icon-neutral" size={12} />
+            {/if}
+          </span>
+        {/each}
+      </span>
+      <span class="apps-count">{footerLabel}</span>
+      {#if notice}
+        <span class="apps-notice" role="status">{notice}</span>
+      {/if}
+      {#if !onlyCacheRows}
+        <button type="button" class="footer-chip" on:click={tickDataRows}>also remove data</button>
+      {/if}
+      <button type="button" class="footer-chip" on:click={clearSelection}>clear selection</button>
+      <button type="button" class="remove-pill" on:click={requestRemoval}>{pillLabel}</button>
+    </footer>
+  {/if}
 
   {#if removalOpen}
     <Confirm
@@ -575,7 +571,7 @@
     display: flex;
     flex-direction: column;
     gap: 0;
-    padding-bottom: 96px;
+    padding-bottom: 120px;
   }
 
   .app-entry {
@@ -924,16 +920,42 @@
   }
 
   .apps-footer {
-    position: sticky;
-    bottom: 0;
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 5;
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 88px;
-    margin-top: -88px;
-    padding: 0 32px;
-    border: 0;
-    background: linear-gradient(180deg, rgba(8, 9, 10, 0), rgba(8, 9, 10, 0.92) 45%);
+    gap: 16px;
+    width: max-content;
+    max-width: calc(100% - 64px);
+    height: 64px;
+    margin: 0;
+    padding: 0 12px 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    background: rgba(227, 145, 127, 0.06);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .footer-chip {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-text);
+    cursor: pointer;
+    font: 13px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .footer-chip:hover {
+    background: rgba(255, 255, 255, 0.06);
   }
 
   .mini-icons {
@@ -946,7 +968,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    margin-left: -6px;
+    margin-left: -8px;
     overflow: hidden;
     border: 1px solid var(--ink-hairline);
     border-radius: 7px;
@@ -991,10 +1013,10 @@
   }
 
   .remove-pill {
-    min-width: 250px;
-    height: 52px;
-    margin-left: auto;
-    padding: 0 20px;
+    flex: 0 0 auto;
+    min-width: 112px;
+    height: 40px;
+    padding: 0 18px;
     border: 0;
     background: var(--pill-white);
     color: var(--pill-text);
