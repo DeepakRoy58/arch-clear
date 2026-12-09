@@ -169,3 +169,27 @@ func TestExecutePackageRemovalUninstallsFlatpak(t *testing.T) {
 		t.Fatalf("flatpak calls = %v", calls)
 	}
 }
+
+func TestWhyChainWalksToAnExplicitPackage(t *testing.T) {
+	packages := []hostdata.Package{
+		{Name: "a52dec", InstallReason: "dependency", RequiredBy: []string{"ffmpeg"}},
+		{Name: "ffmpeg", InstallReason: "dependency", RequiredBy: []string{"mpv"}},
+		{Name: "mpv", InstallReason: "explicit", RequiredBy: []string{}},
+		{Name: "orphan", InstallReason: "dependency", RequiredBy: []string{}},
+		{Name: "loop-a", InstallReason: "dependency", RequiredBy: []string{"loop-b"}},
+		{Name: "loop-b", InstallReason: "dependency", RequiredBy: []string{"loop-a"}},
+	}
+	chain, note := WhyChain("a52dec", packages)
+	if note != "" || len(chain) != 3 || chain[0] != "a52dec" || chain[1] != "ffmpeg" || chain[2] != "mpv" {
+		t.Fatalf("chain = %v %q", chain, note)
+	}
+	if _, note := WhyChain("mpv", packages); note != "installed by you" {
+		t.Fatalf("explicit note = %q", note)
+	}
+	if _, note := WhyChain("orphan", packages); note != "nothing needs it" {
+		t.Fatalf("orphan note = %q", note)
+	}
+	if chain, _ := WhyChain("loop-a", packages); len(chain) != 1 {
+		t.Fatalf("a cycle must not loop: %v", chain)
+	}
+}

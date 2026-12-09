@@ -236,3 +236,46 @@ func removalHash(selection removalSelection) string {
 	digest := sha256.Sum256([]byte("v1\n" + strings.Join(lines, "\n")))
 	return hex.EncodeToString(digest[:])
 }
+
+// WhyChain returns the shortest chain from a package up to an explicit one.
+// The first element is the package itself. An orphan returns just itself.
+func WhyChain(name string, packages []hostdata.Package) ([]string, string) {
+	byName := make(map[string]hostdata.Package, len(packages))
+	for _, pkg := range packages {
+		byName[pkg.Name] = pkg
+	}
+	target, ok := byName[name]
+	if !ok {
+		return []string{name}, "not installed"
+	}
+	if target.InstallReason == "explicit" {
+		return []string{name}, "installed by you"
+	}
+	type node struct {
+		name string
+		path []string
+	}
+	queue := []node{{name: name, path: []string{name}}}
+	seen := map[string]bool{name: true}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		pkg := byName[current.name]
+		for _, parent := range pkg.RequiredBy {
+			if seen[parent] {
+				continue
+			}
+			next := byName[parent]
+			if _, found := byName[parent]; !found {
+				continue
+			}
+			path := append(append([]string{}, current.path...), parent)
+			if next.InstallReason == "explicit" {
+				return path, ""
+			}
+			seen[parent] = true
+			queue = append(queue, node{name: parent, path: path})
+		}
+	}
+	return []string{name}, "nothing needs it"
+}
