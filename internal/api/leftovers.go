@@ -204,3 +204,24 @@ func leftoverItems(paths []string) ([]plan.Item, error) {
 	}
 	return items, nil
 }
+
+// AppCacheSizes returns the regenerable cache size per application id.
+func (s *Service) AppCacheSizes() (map[string]int64, error) {
+	applications, err := hostdata.Applications()
+	if err != nil {
+		return nil, fmt.Errorf("read applications: %w", err)
+	}
+	sizes := make(map[string]int64, len(applications))
+	for _, app := range applications {
+		detail, err := s.AppDetails(app.ID)
+		if err != nil {
+			continue
+		}
+		for _, row := range detail.Rows {
+			if row.Label == pkgs.ClassCache {
+				sizes[app.ID] += row.Size
+			}
+		}
+	}
+	return sizes, nil
+}

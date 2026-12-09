@@ -9,6 +9,7 @@
   const sortOptions = [
     { key: 'name', label: 'name' },
     { key: 'size', label: 'app size' },
+    { key: 'cache', label: 'cache' },
     { key: 'lastused', label: 'last used' },
     { key: 'installed', label: 'installed' }
   ]
@@ -25,6 +26,9 @@
   let detail = null
   let detailLoading = false
   let ticked = new Set()
+  let cacheSizes = null
+  let cachePicks = []
+  let selectingCaches = false
   let removalItems = []
   let notice = ''
   let removalOpen = false
@@ -41,6 +45,7 @@
     if (sortBy === 'size') order = (left.Size || 0) - (right.Size || 0)
     else if (sortBy === 'lastused') order = (left.LastUsed || 0) - (right.LastUsed || 0)
     else if (sortBy === 'installed') order = (left.Installed || 0) - (right.Installed || 0)
+    else if (sortBy === 'cache') order = ((cacheSizes?.[left.ID] || 0) - (cacheSizes?.[right.ID] || 0))
     else order = left.Name.localeCompare(right.Name)
     return sortDescending ? -order : order
   })
@@ -58,7 +63,7 @@
     if (sortBy === key) sortDescending = !sortDescending
     else {
       sortBy = key
-      sortDescending = false
+      sortDescending = key === 'cache'
     }
   }
 
@@ -146,6 +151,9 @@
   }
 
   $: onlyCaches = tickedRows.length > 0 && tickedRows.every((row) => row.Label === 'cache')
+  $: pickedPaths = cachePicks.map((pick) => pick.path)
+  $: pickedSize = cachePicks.reduce((sum, pick) => sum + pick.size, 0)
+  $: cacheTotal = cacheSizes ? Object.values(cacheSizes).reduce((sum, size) => sum + size, 0) : 0
 
   function tickDataRows() {
     if (!detail) return
@@ -177,12 +185,53 @@
     selectedIds = new Set()
     expandedId = ''
     ticked = new Set()
+    cachePicks = []
     notice = ''
   }
 
+  async function detailFor(id) {
+    if (detailsById.has(id)) return detailsById.get(id)
+    const loaded = await service.AppDetails(id)
+    detailsById.set(id, loaded)
+    return loaded
+  }
+
+  async function tickAppCache(app) {
+    const loaded = await detailFor(app.ID)
+    const cacheRows = loaded.Rows.filter((row) => row.Label === 'cache' && !row.InUse && !row.NoAccess)
+    const already = cachePicks.some((pick) => pick.appId === app.ID)
+    cachePicks = already
+      ? cachePicks.filter((pick) => pick.appId !== app.ID)
+      : [...cachePicks, ...cacheRows.map((row) => ({ appId: app.ID, path: row.Path, size: row.Size }))]
+  }
+
+  async function selectAllCaches() {
+    if (!service?.AppDetails) return
+    selectingCaches = true
+    try {
+      const picks = []
+      for (const app of sortedApps) {
+        const loaded = await detailFor(app.ID)
+        for (const row of loaded.Rows) {
+          if (row.Label === 'cache' && !row.InUse && !row.NoAccess) picks.push({ appId: app.ID, path: row.Path, size: row.Size })
+        }
+      }
+      cachePicks = picks
+    } catch (cause) {
+      notice = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+    } finally {
+      selectingCaches = false
+    }
+  }
+
   async function requestRemoval() {
-    if (!tickedRows.length) return
-    removalItems = tickedRows.map((row) => ({ path: row.Path, size: rowSize(row) }))
+    if (expandedId && detail) {
+      if (!tickedRows.length) return
+      removalItems = tickedRows.map((row) => ({ path: row.Path, size: rowSize(row) }))
+    } else {
+      if (!cachePicks.length) return
+      removalItems = cachePicks.map((pick) => ({ path: pick.path, size: displaySize(pick.size) }))
+    }
     removalOpen = true
     removalRunning = false
     removalError = ''
@@ -192,9 +241,9 @@
     if (!tickedRows.length || removalRunning) return
     removalRunning = true
     removalError = ''
-    const rows = tickedRows
+    const rows = expandedId && detail ? tickedRows : []
     const packages = [...new Set(rows.filter((row) => row.Kind === 'pacman' || row.Kind === 'flatpak').map((row) => row.Package))]
-    const files = rows.filter((row) => row.Kind === 'file').map((row) => row.Path)
+    const files = rows.length ? rows.filter((row) => row.Kind === 'file').map((row) => row.Path) : cachePicks.map((pick) => pick.path)
     try {
       if (packages.length) {
         const preview = await service.PreviewPackageRemoval(packages)
@@ -224,6 +273,7 @@
     try {
       if (!service?.Applications) throw new Error('the applications service is unavailable')
       applications = (await service.Applications()) || []
+      service.AppCacheSizes?.().then((sizes) => (cacheSizes = sizes)).catch(() => (cacheSizes = {}))
     } catch (cause) {
       error = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
     } finally {
@@ -259,7 +309,11 @@
 
   <div class="apps-summary">
     <strong>installed apps</strong>
-    <span>{sortedApps.length} apps · {displaySize(applications.reduce((total, app) => total + (app.Size || 0), 0))}</span>
+    <span>{sortedApps.length} apps · {displaySize(applications.reduce((total, app) => total + (app.Size || 0), 0))}{cacheSizes ? ` · ${displaySize(cacheTotal)} in caches` : ''}</span>
+    <button type="button" class="select-caches" disabled={selectingCaches} on:click={selectAllCaches}>
+      select all caches
+      {#if selectingCaches}<span class="spinner" aria-hidden="true"></span>{/if}
+    </button>
   </div>
 
   {#if error}
@@ -290,6 +344,11 @@
                 <span>{[app.Version, app.Size ? displaySize(app.Size) : ''].filter(Boolean).join(' · ') || app.Source}</span>
               </span>
             </button>
+            {#if cacheSizes === null}
+              <span class="cache-pill busy" title="computing cache size"><span class="spinner" aria-hidden="true"></span></span>
+            {:else if (cacheSizes[app.ID] || 0) > 1048576}
+              <button type="button" class="cache-pill" title="tick only the cache rows of this app" on:click={() => tickAppCache(app)}>cache {displaySize(cacheSizes[app.ID])}</button>
+            {/if}
             <input
               type="checkbox"
               class="app-checkbox"
@@ -390,15 +449,20 @@
     {#if notice}
       <span class="apps-notice" role="status">{notice}</span>
     {/if}
+    {#if cachePicks.length && !(expandedId && detail)}
+      <span class="cache-count">{cachePicks.length} caches · {displaySize(pickedSize)}</span>
+    {/if}
     {#if expandedId && detail}
       <label class="also-data">
         <input type="checkbox" on:change={tickDataRows} />
         also remove data
       </label>
     {/if}
-    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size} title={selectedIds.size ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
+    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size && !cachePicks.length} title={selectedIds.size || cachePicks.length ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
     {#if expandedId && tickedRows.length}
       <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">{onlyCaches ? `clean up · ${displaySize(removesSize)}` : `remove ${tickedRows.length}`}</button>
+    {:else if cachePicks.length}
+      <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked caches">clean up · {displaySize(pickedSize)}</button>
     {:else}
       <button type="button" class="remove-pill" on:click={requestRemoval} disabled={!selectedIds.size} title={selectedIds.size ? 'review the selected packages' : 'nothing is selected'}>remove {selectedIds.size}</button>
     {/if}
@@ -596,6 +660,62 @@
     font: 11px var(--font-num);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .cache-pill {
+    flex: 0 0 auto;
+    min-width: 74px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid rgba(227, 145, 127, 0.3);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--screen-accent);
+    font: 11px var(--font-num);
+    text-transform: lowercase;
+    white-space: nowrap;
+  }
+
+  .cache-pill.busy {
+    display: inline-grid;
+    place-items: center;
+    border-color: var(--ink-hairline);
+    color: var(--ink-text-faint);
+  }
+
+  .select-caches {
+    margin-left: auto;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--screen-accent);
+    cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .select-caches:hover {
+    background: rgba(227, 145, 127, 0.12);
+  }
+
+  .cache-count {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
+  }
+
+  .spinner {
+    width: 10px;
+    height: 10px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
   }
 
   .app-checkbox {
