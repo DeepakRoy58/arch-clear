@@ -172,6 +172,9 @@ uninstall() {
             fi
         fi
     done
+    if [[ "$dry_run" != 1 ]]; then
+        rmdir --ignore-fail-on-non-empty "$data_dir/arch-clear" 2>/dev/null || true
+    fi
     if [[ "$purge" == 1 ]]; then
         for folder in "$HOME/.config/arch-clear" "$HOME/.local/state/arch-clear"; do
             if [[ -e "$folder" ]]; then

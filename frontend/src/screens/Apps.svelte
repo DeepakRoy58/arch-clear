@@ -576,14 +576,17 @@
     padding-bottom: 120px;
   }
   .app-entry {
+    height: 70px;
     overflow: hidden;
-    border: 1px solid transparent;
-    border-radius: var(--radius-card);
-    transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
+    border: 0;
+    border-radius: 12px;
+    transition: background var(--motion-hover) var(--easing);
   }
-  .app-entry.selected {
-    border-color: var(--ink-hairline);
-    background: var(--ink-card-raised);
+
+  .app-entry.open {
+    height: auto;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.075);
   }
   .app-row {
     display: grid;

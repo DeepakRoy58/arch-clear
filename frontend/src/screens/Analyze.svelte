@@ -1134,6 +1134,24 @@
     overflow: hidden;
     text-align: center;
     transition: left 300ms var(--easing), top 300ms var(--easing), width 300ms var(--easing), height 300ms var(--easing), filter 120ms var(--easing);
+    animation: tile-grow 220ms var(--easing);
+  }
+
+  @keyframes tile-grow {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile {
+      animation: none;
+    }
   }
   .tile:hover,
   .tile.hovered {
