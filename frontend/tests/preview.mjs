@@ -199,6 +199,7 @@ function stubService(config) {
           }
         },
         Packages: async () => packages,
+        AppCacheSizes: async () => ({ '/fixture/apps/firefox.desktop': 2097152, '/fixture/apps/editor.desktop': 1048576 }),
         AppDetails: async (id) => ({
           ID: id,
           Home: '/fixture/root',
@@ -209,7 +210,7 @@ function stubService(config) {
           Rows: [
             { Path: 'pacman package firefox', Label: 'application', Tier: 'proven', Kind: 'pacman', Package: 'firefox', Size: 209715200, Default: true },
             { Path: '/fixture/root/.config/firefox', Label: 'settings', Tier: 'risk', Kind: 'file', Size: 1048576, Default: false },
-            { Path: '/fixture/root/.cache/firefox', Label: 'cache', Tier: 'probable', Kind: 'file', Size: 524288, Default: true },
+            { Path: '/fixture/root/.cache/firefox', Label: 'cache', Tier: 'safe', Kind: 'file', Size: 524288, Default: true },
             { Path: '/fixture/root/.config/firefox-backup', Label: 'possible leftover', Tier: 'speculative', Kind: 'file', Size: 1024, Default: false }
           ]
         }),
@@ -434,6 +435,18 @@ try {
   const checkboxBox = await page.locator('.app-checkbox').first().boundingBox()
   assert.deepEqual([iconBox.width, iconBox.height], [40, 40])
   assert.deepEqual([checkboxBox.width, checkboxBox.height], [20, 20])
+
+  await page.waitForSelector('.cache-pill:not(.busy)')
+  assert.match(await page.locator('.cache-pill').first().innerText(), /^cache /, 'the cache pill shows a real size')
+  await page.locator('.cache-pill').first().click()
+  await page.waitForSelector('.cache-count')
+  assert.match(await page.locator('.cache-count').innerText(), /^1 caches · /)
+  assert.match(await page.locator('.remove-pill').innerText(), /^clean up · /)
+  await page.getByRole('button', { name: 'select all caches' }).click()
+  await page.waitForFunction(() => /^2 caches/.test(document.querySelector('.cache-count')?.innerText || ''))
+  await page.getByRole('button', { name: 'Sort by cache' }).click()
+  assert.equal(await page.locator('[data-app-row]').first().getAttribute('data-app-row'), '/fixture/apps/firefox.desktop', 'cache sort must put the biggest cache first')
+  await page.locator('.clear-selection').click()
 
   const firefoxRow = page.locator('[data-app-row]').filter({ hasText: 'Firefox' })
   await firefoxRow.locator('.app-main').click()
