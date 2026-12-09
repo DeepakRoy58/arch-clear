@@ -616,7 +616,12 @@ try {
   const appsRowsAfterRemoval = await page.locator('[data-app-row]').count()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
-  await page.waitForSelector('[data-analysis-screen]')
+  try {
+    await page.waitForSelector('[data-analysis-screen]', { timeout: 5000 })
+  } catch (error) {
+    console.log('ANALYZE DEBUG', JSON.stringify({ pageErrors, body: await page.locator('body').innerText() }))
+    throw error
+  }
   await page.waitForSelector('[data-folder-row]:has-text("incoming")')
   const partialShown = (await page.locator('.side-summary').innerText()).includes('1 items')
   assert.ok(partialShown, 'a partial progress report must render while scanning')
