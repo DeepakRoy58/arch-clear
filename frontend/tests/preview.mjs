@@ -215,6 +215,9 @@ function stubService(config) {
         },
         Packages: async () => packages,
         PackageFiles: async () => 42,
+        MarkPackage: async (name, asDependency) => {
+          state.markCall = { name, asDependency }
+        },
         AppCacheSizes: async () => ({ '/fixture/apps/firefox.desktop': 2097152, '/fixture/apps/editor.desktop': 1048576 }),
         AppDetails: async (id) => ({
           ID: id,
@@ -750,6 +753,11 @@ try {
   await page.locator('[data-package-row="old-lib"]').click()
   await page.waitForSelector('[data-why]')
   assert.match(await page.locator('[data-why]').innerText(), /nothing needs it/, 'an orphan explains itself')
+  await page.getByRole('button', { name: 'mark as explicit' }).click()
+  await page.waitForFunction(() => /explicit/.test(document.querySelector('[data-package-detail] .package-facts')?.innerText || ''))
+  const markCall = await page.evaluate(() => window.__state.markCall)
+  assert.deepEqual(markCall, { name: 'old-lib', asDependency: false }, 'mark must go to the helper with the right reason')
+  assert.equal(await page.getByRole('button', { name: 'mark as dependency' }).count(), 1, 'the button flips after the mark')
   assert.equal(await page.locator('.package-row input[type=checkbox]').count(), 0, 'the packages screen has no checkboxes')
   await page.locator('[data-package-row="old-lib"], [data-package-row="old-lib"]').first().click()
   await page.waitForSelector('[data-package-detail] h2')

@@ -15,13 +15,13 @@ import (
 
 // FolderEntry is one child of an analyzed folder.
 type FolderEntry struct {
-	Name      string
-	Path      string
-	Size      int64
-	Files     int64
-	IsDir     bool
-	Protected bool
-	Reason    string
+	Name       string
+	Path       string
+	Size       int64
+	Files      int64
+	IsDir      bool
+	Protected  bool
+	Reason     string
 	Mount      bool
 	NoAccess   bool
 	CanMark    bool
@@ -34,11 +34,11 @@ type FolderReport struct {
 	Total       int64
 	FreeBytes   int64
 	VolumeTotal int64
-	Entries    []FolderEntry
-	Protected  bool
-	Reason     string
-	Unreadable int
-	Running    bool
+	Entries     []FolderEntry
+	Protected   bool
+	Reason      string
+	Unreadable  int
+	Running     bool
 }
 
 // CancelAnalyze asks a running AnalyzeFolder walk to stop at the next entry.

@@ -39,7 +39,7 @@ var allowed = map[string]bool{
 	"AnalyzeHome": true, "AnalyzeFolder": true, "AnalyzeProgress": true, "History": true, "Places": true, "CancelAnalyze": true, "FolderMtime": true,
 	"Settings": true, "SaveSettings": true, "ResetSettings": true, "ClearHistory": true,
 	"HealthReport": true, "InstallDesktopEntry": true, "OpenStateFolder": true,
-	"StateInfo": true, "License": true, "BuildInfo": true, "SandboxPath": true, "OpenPath": true,
+	"StateInfo": true, "License": true, "BuildInfo": true, "SandboxPath": true, "MarkPackage": true, "OpenPath": true,
 	"PreviewPackageRemoval": true, "ExecutePackageRemoval": true,
 }
 

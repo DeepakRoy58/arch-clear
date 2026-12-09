@@ -8,8 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"arch-clear/internal/hostdata"
 	"arch-clear/internal/buildinfo"
+	"arch-clear/internal/hostdata"
 	"arch-clear/internal/oplog"
 	"arch-clear/internal/plan"
 	"arch-clear/internal/run"
@@ -30,7 +30,6 @@ type Service struct {
 	analyzeMu    sync.Mutex
 	analyzePart  FolderReport
 }
-
 
 // CleanupPreview is a fresh, validated selection awaiting explicit confirmation.
 type CleanupPreview struct {
