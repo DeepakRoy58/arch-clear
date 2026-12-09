@@ -1,49 +1,182 @@
-# arch-clear
+<p align="center">
+  <img src="frontend/src/icons/logo.svg" width="128" alt="arch-clear logo">
+</p>
 
-a desktop cleaner and uninstaller for arch linux, written in go and svelte and shipped as a single appimage.
+<h1 align="center">arch-clear</h1>
+
+<p align="center">
+  arch-clear scans the caches, leftover data and packages on your arch linux system, shows every item with its real size and risk, and removes only what you tick and confirm once. it is one appimage with its own window and it never sends anything over the network.
+</p>
+
+<p align="center">
+  <a href="#why-this-exists"><b>why this exists</b></a> |
+  <a href="#screenshots"><b>screenshots</b></a> |
+  <a href="#what-it-does"><b>what it does</b></a> |
+  <a href="#installation"><b>installation</b></a> |
+  <a href="#why-it-is-different"><b>why it is different</b></a> |
+  <a href="#is-arch-clear-safe"><b>is arch-clear safe</b></a> |
+  <a href="#build-it"><b>build it</b></a> |
+  <a href="#contributing"><b>contributing</b></a> |
+  <a href="#license"><b>license</b></a>
+</p>
 
 ## Why this exists
 
-finding out what eats your disk on arch usually means stacking a pile of commands: `du -sh` everywhere, `pacman -Qdt`, `journalctl --disk-usage`, `df`, `find` over caches, and a file manager that tells you sizes one folder at a time. it is slow, it is easy to delete the wrong thing, and nothing tells you what is safe.
+finding out what eats your disk on arch usually means opening a disk analyzer, reading folder sizes, walking into folders, and then running `rm -rf`, `sudo pacman -Sc`, `sudo pacman -Scc` and `sudo pacman -Rns` by hand. it is slow, it is easy to delete the wrong thing, and nothing tells you what is safe.
 
-arch-clear puts the whole picture in one window: every reclaimable cache and session with its size and risk tier, the disk usage as a treemap, the packages you no longer need, and the running apps you can uninstall. you review, you select, you confirm. nothing is removed without an explicit confirmation of a freshly validated plan.
+arch-clear changes that:
+
+- one scan groups every item by risk (safe, review, risk) with its real size.
+- one confirmation lists exactly what will be removed, and the plan you see is the plan that runs.
+- no terminal is needed to find or remove anything.
+
+## Screenshots
+
+|  |  |
+| --- | --- |
+| <a href="docs/assets/clean.png"><img src="docs/assets/clean.png" width="420" alt="the clean screen"></a><br><sub>clean: reclaimable space grouped by risk</sub> | <a href="docs/assets/apps.png"><img src="docs/assets/apps.png" width="420" alt="the apps screen"></a><br><sub>apps: installed applications and their leftovers</sub> |
+| <a href="docs/assets/status.png"><img src="docs/assets/status.png" width="420" alt="the status screen"></a><br><sub>status: live resources and processes by app</sub> | <a href="docs/assets/analyze.png"><img src="docs/assets/analyze.png" width="420" alt="the analyze screen"></a><br><sub>analyze: a treemap of any folder</sub> |
+| <a href="docs/assets/packages.png"><img src="docs/assets/packages.png" width="420" alt="the packages screen"></a><br><sub>packages: the pacman inventory with a removal preview</sub> | <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="420" alt="the settings screen"></a><br><sub>settings: cleanup, appearance, about and data</sub> |
 
 ## What it does
 
-- **clean** - scans pacman cache archives, browser caches, developer caches and old ai tool sessions. review-tier items go to the trash (freedesktop layout) or are deleted, following your setting. the confirm dialog lists every real path with its size.
-- **apps** - installed desktop applications with their real icons from the icon themes. selected pacman packages are uninstalled through `pkexec pacman -Rns` after a hash-checked confirmation. critical packages are refused.
-- **status** - live cpu, memory, swap, disk, load, uptime and network. processes are grouped per application by walking `/proc/<pid>/exe`, the command line and the parent chain, so browser children join their browser row.
-- **analyze** - a folder browser with a 270 px list, breadcrumbs, places (home, filesystem, bookmarks, xdg folders, drives), a distribution bar and a squarified treemap. sizes come from a real walk that never follows symlinks or crosses into another mount.
-- **packages** - the installed pacman inventory with version, size, dependencies, install reason, orphan and update state.
-- **history** - the operations log, one line per finished step.
-- **settings** - cleanup, system checks, appearance and about, saved at once to `$XDG_CONFIG_HOME/arch-clear/settings.json`.
+- **clean** - scans package, browser and developer caches and old ai sessions, grouped by risk tier.
+- **apps** - lists desktop applications, splits their leftover data into cache, workspace, settings and sign in rows, and can uninstall the app or clean `only caches` and keep it.
+- **status** - shows live cpu, memory, swap, disk, load, uptime and network, with processes grouped per app.
+- **analyze** - browses any folder or drive with places, a distribution bar and a treemap.
+- **packages** - the full pacman inventory with filters, a removal preview and confirmed removal.
+- **history** - the operations log, one card per run.
+- **settings** - cleanup, appearance, about and data, saved at once.
 
-## Install and run
+## Installation
 
-download the appimage from the [releases page](https://github.com/DeepakRoy58/arch-clear/releases):
+| system | file |
+| --- | --- |
+| any linux, x86_64 | `arch-clear-x86_64.AppImage` |
+| | one file, nothing to install, needs the host libraries below |
+| checksum | `arch-clear-x86_64.AppImage.sha256` |
+
+1. requirements:
+
+```
+sudo pacman -S webkit2gtk-4.1 gtk3
+sudo pacman -S fuse2        # only to mount the appimage
+```
+
+`appimage_extract_and_run=1` avoids fuse. root items also need `pkexec` and a running polkit agent. without an agent, root items stay locked and the app says why.
+
+2. download the AppImage and its checksum from the [releases page](https://github.com/DeepakRoy58/arch-clear/releases).
+
+3. verify:
+
+```
+sha256sum -c arch-clear-x86_64.AppImage.sha256
+```
+
+4. run:
 
 ```
 chmod +x arch-clear-x86_64.AppImage
 ./arch-clear-x86_64.AppImage
 ```
 
-if your system lacks fuse, run it without mounting:
+or double click it.
+
+5. launcher entry: settings, about, `launcher entry`, `install`. it writes `~/.local/share/applications/arch-clear.desktop`.
+
+6. first run: the scan only reads, nothing is touched until you confirm.
+
+7. try it without risk:
 
 ```
-APPIMAGE_EXTRACT_AND_RUN=1 ./arch-clear-x86_64.AppImage
+ARCH_CLEAR_DEMO=1 ./arch-clear-x86_64.AppImage
 ```
 
-useful modes:
+or in a sandbox:
 
 ```
-./arch-clear-x86_64.AppImage --version        # prints arch-clear v0.2.3 (sha, time)
-ARCH_CLEAR_DEMO=1 ./arch-clear-x86_64.AppImage   # scans, removes nothing
-ARCH_CLEAR_HOME=/tmp/arch-clear-sandbox ./arch-clear-x86_64.AppImage   # confined to a marked sandbox
+./scripts/sandbox.sh
+ARCH_CLEAR_HOME=/tmp/arch-clear-sandbox ./arch-clear-x86_64.AppImage
 ```
 
-`ARCH_CLEAR_HOME` is accepted only for a directory inside the system temp dir that contains the `.arch-clear-sandbox` marker file, so it can never point the app at your real home by accident.
+the sandbox path is accepted only under the temp dir and only with its marker file.
 
-## Build
+8. updating: download the new file and replace the old one. the app never checks for updates.
+
+9. uninstalling: delete the AppImage, remove the launcher entry from settings, and delete the data it created:
+
+```
+rm -rf ~/.config/arch-clear ~/.local/state/arch-clear
+```
+
+## Why it is different
+
+the pieces exist separately, arch-clear puts them in one window with one plan.
+
+| | arch-clear | paccache + pacman |
+| --- | --- | --- |
+| pacman cache with a version keep rule | yes | yes |
+| orphan packages with a removal preview | yes | partly |
+| user cache folders with sizes | yes | no |
+| developer caches (npm, cargo, go, pip) | yes | no |
+| ai tool sessions | yes | no |
+| uninstall an app together with its leftovers | yes | no |
+| disk usage map with places and drives | yes | no |
+| risk tiers with a single confirmation | yes | no |
+| privileged steps through polkit with a fixed allowlist | yes | not its job |
+| no terminal needed | yes | no |
+
+- **one window instead of five tools.** the scan, the sizes, the risk and the removal live together.
+- **arch specific.** it reads the pacman database, refuses the critical packages and does not depend on paccache.
+- **app removal separates data.** caches are regenerable, settings and sign in data need `also remove data` and a red acknowledgment.
+- **the plan you confirm is the plan that runs.** it is re-scanned and hashed, and a changed plan is rejected.
+- **nothing goes over the network.** there is no telemetry and no update check.
+
+where the other tools are better: paccache is a single small command you can script, and dedicated analyzers (filelight, baobab, ncdu) render huge trees more smoothly than this first version. this table only compares what was checked this pass, other cleaners were not re-checked.
+
+<details>
+<summary>sources</summary>
+
+- https://man.archlinux.org/man/paccache.8 and pacman(8), checked 2026-12-09
+- the arch-clear repository itself, read on 2026-12-09
+
+</details>
+
+## Is arch-clear safe
+
+arch-clear deletes files and removes packages, so it is built around never removing something you did not see and confirm.
+
+- **nothing runs until you confirm the exact list.** one confirm dialog shows the items, the plan is re-scanned and hashed, and a plan that changed is rejected (`internal/api/service.go`).
+- **every path is checked before it is touched.** absolute, clean, no symlinks, same mount, inside an allowed root, not protected (`internal/guard/guard.go`).
+- **anything in use is skipped**, and the row says `in use by <name>` (`internal/pkgs/leftovers.go`).
+- **three tiers.** regenerable caches are safe, review items go to the freedesktop trash or are deleted by your setting, packages and risky rows need an extra acknowledgment.
+- **root work is small and typed.** it runs through `pkexec` with the password asked by polkit, never by the app. the helper accepts only a removal plan for the pacman cache, recomputes the plan and refuses a changed hash, and refuses protected paths (`internal/run/runner.go`).
+- **critical packages are refused:** base, linux, linux-headers, pacman, glibc, systemd, filesystem, coreutils, bash, polkit, linux-firmware (`internal/guard/guard.go`).
+- **things it never touches:** home itself, `~/.ssh`, `~/.gnupg`, keyrings, wallets, browser profiles, game saves, any `.git` folder and `~/.config` as a whole.
+- **caches only means caches.** settings, workspace and sign in data need `also remove data` and a red acknowledgment.
+- **nothing leaves your machine.** there is no network code in the release binary (verified by grep for `net/http`: only the tagged e2e server uses it).
+- **you can rehearse.** `ARCH_CLEAR_DEMO=1` removes nothing, and `ARCH_CLEAR_HOME` confines everything to a marked temp folder.
+- **every action is logged.** one line per step in the operations log, shown in history.
+- **how it is tested.** go tests (89 test functions), the headless preview gates, a control detector, and an end to end test that runs the real go api in a sandbox and checks that the files are really gone. the native window itself is checked by hand by the author.
+
+### What it cannot undo
+
+pacman removals are not undone by the app, reinstall with `pacman -S`. direct deletes of caches bypass the trash. it runs as your user and only asks for root when needed.
+
+### Reporting a problem
+
+see [SECURITY.md](SECURITY.md).
+
+### What this is built on
+
+- [arch wiki: pacman](https://wiki.archlinux.org/title/Pacman), package database and cache layout.
+- [arch wiki: pacman tips and tricks](https://wiki.archlinux.org/title/Pacman/Tips_and_tricks), orphan and cache cleanup.
+- [freedesktop trash specification](https://specifications.freedesktop.org/trash-spec/latest/), the trash layout.
+- [xdg base directory specification](https://specifications.freedesktop.org/basedir-spec/latest/), config, data and state paths.
+- [polkit](https://www.freedesktop.org/software/polkit/docs/latest/) and [pkexec](https://www.freedesktop.org/software/polkit/docs/latest/pkexec.1.html), privileged steps.
+- [appimage documentation](https://docs.appimage.org/), packaging and runtime variables.
+
+## Build it
 
 requirements: go 1.23+, node 20+, `wails` v2, `appimagetool`, `rsvg-convert`, and the webkit2gtk-4.1 development files.
 
@@ -52,34 +185,37 @@ cd frontend && npm ci
 cd .. && ./packaging/build-appimage.sh
 ```
 
-the script runs `wails build` with a link-time stamp:
+the stack split:
+
+- **go** - the backend: scanners, guard, plan, executor, helper, adapters and the api. one static binary, no runtime for the ui.
+- **typescript and svelte** - the window. small, fast to iterate, and it compiles into the binary.
+- **shell** - packaging and checks, every step is a command you can read.
+- **python, standard library only** - dev tooling such as the png pixel reader, never shipped.
+
+the script stamps the build at link time:
 
 ```
 -X arch-clear/internal/buildinfo.SHA=<short sha>
 -X arch-clear/internal/buildinfo.Built=<utc time>
 ```
 
-so the binary, the settings about row and the bottom-left `build <sha>` stamp always tell you which commit you are running. the result is written to `dist/arch-clear-x86_64.AppImage` with a matching `.sha256`.
+so `arch-clear --version` prints `arch-clear <version> (<sha>, <time>)` and settings shows the same.
 
-## Tests
+tests:
 
 ```
 go test ./...
-cd frontend && npm run test:preview     # headless layout and behaviour gates
-cd frontend && npm run test:e2e         # real go api over a tagged http bridge
-cd frontend && npm run test:controls    # every visible control must act
+cd frontend && npm run test:preview
+cd frontend && npm run test:e2e
+cd frontend && npm run test:controls
 ```
 
-the e2e harness builds `internal/e2e/server` with the `e2e` build tag: it serves the real `api.Service` over `127.0.0.1` on a random port with a random token, only inside a validated sandbox. it is not part of the release binary.
+## Contributing
 
-## Safety
-
-- every path is checked by `internal/guard`: absolute, clean, no symlinks, inside an allowed root, not protected, and on the same mount.
-- removal runs only after you confirm a plan that was just re-scanned and hashed; a changed plan is rejected.
-- scanning and removal never follow symlinks.
-- privileged work is limited to the pacman cache and package removal through `pkexec`.
-- `ARCH_CLEAR_DEMO=1` replaces every destructive executor with a dry run.
+read [CONTRIBUTING.md](CONTRIBUTING.md) before a change, and report security issues through [SECURITY.md](SECURITY.md).
 
 ## License
 
-mit.
+arch-clear is released under the mit license. see [LICENSE](LICENSE).
+
+third party licenses for the fonts and dependencies are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
