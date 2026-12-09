@@ -55,6 +55,8 @@ arch-clear changes that:
 | any linux, x86_64 | `arch-clear-x86_64.AppImage` |
 | | one file, nothing to install, needs the host libraries below |
 | checksum | `arch-clear-x86_64.AppImage.sha256` |
+| arch linux, from source | `packaging/PKGBUILD` |
+| | build it locally with makepkg, it is not published on the aur |
 
 ### Quick install
 

@@ -1,0 +1,26 @@
+# Maintainer: arch-clear contributors
+pkgname=arch-clear
+pkgver=0.2.3
+pkgrel=1
+pkgdesc='cleaner and uninstaller for arch linux'
+arch=('x86_64')
+url='https://github.com/DeepakRoy58/arch-clear'
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'polkit')
+makedepends=('go' 'nodejs' 'npm' 'git')
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname"
+  (cd frontend && npm ci && npm run build)
+  go build -tags webkit2_41 -trimpath -o arch-clear ./cmd/arch-clear
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 arch-clear "$pkgdir/usr/bin/arch-clear"
+  install -Dm644 packaging/arch-clear.desktop "$pkgdir/usr/share/applications/arch-clear.desktop"
+  install -Dm644 frontend/src/icons/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/arch-clear.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
