@@ -51,3 +51,9 @@ scripts/
 !packaging/icons/arch-clear-256.png
 !packaging/icons/arch-clear-512.png
 !packaging/icons/arch-clear-appimage-512.png
+!docs/assets/clean.png
+!docs/assets/apps.png
+!docs/assets/status.png
+!docs/assets/analyze.png
+!docs/assets/packages.png
+!docs/assets/settings.png
