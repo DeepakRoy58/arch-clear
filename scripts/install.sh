@@ -139,8 +139,9 @@ check_libraries() {
     local exe
     exe="$(find "$extract" -name 'arch-clear' -type f | head -1 || true)"
     [[ -n "$exe" ]] || return 0
-    local missing=""
-    if ! ldd "$exe" 2>/dev/null | grep -q 'webkit2gtk-4.1'; then
+    local missing="" linked
+    linked="$(ldd "$exe" 2>/dev/null || true)"
+    if ! grep -q 'webkit2gtk-4.1' <<< "$linked"; then
         missing="webkit2gtk-4.1 gtk3"
     fi
     if [[ -n "$missing" ]]; then

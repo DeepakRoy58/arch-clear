@@ -62,10 +62,14 @@ dir="$(mktemp -d)"
 make_fixture "$dir"
 if run_installer "$dir" >"$dir/out" 2>&1; then
     binary="$dir/fakehome/.local/bin/arch-clear"
-    [[ -f "$binary" && ! -L "$binary" ]] && [[ "$(stat -c %a "$binary")" == 755 ]] \
+    if [[ -f "$binary" && ! -L "$binary" ]] \
+        && [[ "$(stat -c %a "$binary")" == 755 ]] \
         && [[ -f "$dir/fakehome/.local/share/arch-clear/installed-version" ]] \
-        && [[ -f "$dir/fakehome/.local/share/applications/arch-clear.desktop" ]]
-    report "happy path" $? "$(tail -1 "$dir/out")"
+        && [[ -f "$dir/fakehome/.local/share/applications/arch-clear.desktop" ]]; then
+        report "happy path" 0 "$(tail -1 "$dir/out")"
+    else
+        report "happy path" 1 "an expected file is missing or wrong"
+    fi
 else
     report "happy path" 1 "$(tail -2 "$dir/out")"
 fi
@@ -76,7 +80,7 @@ printf '%064d  arch-clear-x86_64.AppImage\n' 0 >"$dir/server/arch-clear-x86_64.A
 if run_installer "$dir" >"$dir/out" 2>&1; then
     report "checksum mismatch" 1 "installer exited 0"
 else
-    [[ "$(cat "$dir/fakehome/.local/bin/arch-clear")" == "old binary" ]] && report "checksum mismatch" 0 || report "checksum mismatch" 1 "old binary was replaced"
+    if [[ "$(cat "$dir/fakehome/.local/bin/arch-clear")" == "old binary" ]]; then report "checksum mismatch" 0; else report "checksum mismatch" 1 "old binary was replaced"; fi
 fi
 make_fixture "$dir"
 
@@ -86,17 +90,17 @@ printf '{"tag_name":"../../x"}\n' >"$dir/server/newest.json"
 if run_installer "$dir" >"$dir/out" 2>&1; then
     report "bad tag" 1 "installer exited 0"
 else
-    [[ "$(grep -c 'releases/download' "$dir/curl.log" || true)" == 0 ]] && report "bad tag" 0 "no download" || report "bad tag" 1 "it downloaded"
+    if [[ "$(grep -c 'releases/download' "$dir/curl.log" || true)" == 0 ]]; then report "bad tag" 0 "no download"; else report "bad tag" 1 "it downloaded"; fi
 fi
 make_fixture "$dir"
 
 # 4. endpoint choice and pinned tag
 : >"$dir/curl.log"
 run_installer "$dir" --stable >/dev/null 2>&1 || true
-grep -q 'releases/latest' "$dir/curl.log" && report "stable endpoint" 0 || report "stable endpoint" 1
+if grep -q 'releases/latest' "$dir/curl.log"; then report "stable endpoint" 0; else report "stable endpoint" 1; fi
 : >"$dir/curl.log"
 run_installer "$dir" --version v9.9.9 >/dev/null 2>&1 || true
-[[ "$(grep -c 'api.github.com' "$dir/curl.log" || true)" == 0 ]] && report "pinned tag skips api" 0 || report "pinned tag skips api" 1
+if [[ "$(grep -c 'api.github.com' "$dir/curl.log" || true)" == 0 ]]; then report "pinned tag skips api" 0; else report "pinned tag skips api" 1; fi
 
 # 5. root and wrong arch are refused
 printf '#!/usr/bin/env bash\necho 0\n' >"$dir/bin/id"
@@ -112,17 +116,17 @@ rm -f "$dir/bin/uname"
 before="$(find "$dir/fakehome" | wc -l)"
 run_installer "$dir" --dry-run >/dev/null 2>&1 || true
 after="$(find "$dir/fakehome" | wc -l)"
-[[ "$before" == "$after" ]] && report "dry run" 0 "same file count" || report "dry run" 1 "$before then $after"
+if [[ "$before" == "$after" ]]; then report "dry run" 0 "same file count"; else report "dry run" 1 "$before then $after"; fi
 
 # 7. uninstall removes only its files, purge only the two folders
 foreign="$dir/fakehome/.local/share/arch-clear/keep.me"
 printf 'keep\n' >"$foreign"
 mkdir -p "$dir/fakehome/.config/arch-clear" "$dir/fakehome/.local/state/arch-clear"
 run_installer "$dir" --uninstall >/dev/null 2>&1
-[[ ! -e "$dir/fakehome/.local/bin/arch-clear" && -e "$foreign" ]] && report "uninstall" 0 || report "uninstall" 1
+if [[ ! -e "$dir/fakehome/.local/bin/arch-clear" && -e "$foreign" ]]; then report "uninstall" 0; else report "uninstall" 1; fi
 run_installer "$dir" --uninstall --purge >/dev/null 2>&1
-[[ ! -e "$dir/fakehome/.config/arch-clear" && ! -e "$dir/fakehome/.local/state/arch-clear" && -e "$foreign" ]] && report "purge" 0 || report "purge" 1
-run_installer "$dir" --uninstall >/dev/null 2>&1 && report "uninstall idempotent" 0 || report "uninstall idempotent" 1
+if [[ ! -e "$dir/fakehome/.config/arch-clear" && ! -e "$dir/fakehome/.local/state/arch-clear" && -e "$foreign" ]]; then report "purge" 0; else report "purge" 1; fi
+if run_installer "$dir" --uninstall >/dev/null 2>&1; then report "uninstall idempotent" 0; else report "uninstall idempotent" 1; fi
 rm -rf "$dir"
 
 # 8. static gates
@@ -130,11 +134,11 @@ for pattern in 'sudo' 'pkexec' 'pacman ' 'eval' 'sh -c' 'rm -rf' 'curl | sh'; do
     if grep -qF -- "$pattern" "$installer"; then report "gate $pattern" 1 "found"; else report "gate $pattern" 0; fi
 done
 count="$(grep -c 'DeepakRoy58/arch-clear' "$installer" || true)"
-[[ "$count" == 1 ]] && report "repo constant once" 0 "$count" || report "repo constant once" 1 "$count"
+if [[ "$count" == 1 ]]; then report "repo constant once" 0 "$count"; else report "repo constant once" 1 "$count"; fi
 longest="$(awk '{ if (length > max) max = length } END { print max }' "$installer")"
-[[ "$longest" -le 120 ]] && report "line length" 0 "$longest" || report "line length" 1 "$longest"
+if [[ "$longest" -le 120 ]]; then report "line length" 0 "$longest"; else report "line length" 1 "$longest"; fi
 if command -v shellcheck >/dev/null 2>&1; then
-    shellcheck -x "$installer" "$root/scripts/test-install.sh" && report "shellcheck" 0 || report "shellcheck" 1
+    if shellcheck -x "$installer" "$root/scripts/test-install.sh"; then report "shellcheck" 0; else report "shellcheck" 1; fi
 else
     report "shellcheck" 0 "not installed"
 fi
