@@ -121,11 +121,17 @@
     }
   }
 
-  function toggleAll() {
-    if (allSelected) {
-      for (const item of items) if (selectedPaths.includes(item.path)) onToggle(item.path)
-    } else {
-      for (const item of items) if (!selectedPaths.includes(item.path)) onToggle(item.path)
+  function groupState(group) {
+    const count = group.items.filter((item) => selectedPaths.includes(item.path)).length
+    if (count === 0) return 'empty'
+    return count === group.items.length ? 'all' : 'some'
+  }
+
+  function toggleGroup(group) {
+    const all = groupState(group) === 'all'
+    for (const item of group.items) {
+      const selected = selectedPaths.includes(item.path)
+      if ((all && selected) || (!all && !selected)) onToggle(item.path)
     }
   }
 
@@ -169,19 +175,7 @@
       <strong data-reclaimable-bytes={Math.round(shownSize)}>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
     </div>
 
-    <label class="select-all" title={allSelected ? 'clear every item' : 'select every safe, review and risk item'}>
-      <input
-        type="checkbox"
-        checked={allSelected}
-        use:indeterminate={someSelected}
-        on:change={toggleAll}
-        aria-label={allSelected ? 'clear all items' : 'select all items'}
-      />
-      <span>{allSelected ? 'clear' : 'select all'}</span>
-      {#if selectedCount}
-        <code>{selectedCount} / {items.length}</code>
-      {/if}
-    </label>
+
 
     <div class="tier-graph" role="img" aria-label={`safe ${displaySize(tierTotals[0])}, review ${displaySize(tierTotals[1])}, risk ${displaySize(tierTotals[2])}`}>
       {#each groupDefinitions as group, index}
@@ -205,7 +199,18 @@
       <section class="item-group" data-clean-section={group.key} aria-label={group.key}>
         <header class="group-heading">
           <h2>{group.title}</h2>
-          <span>{group.items.length}</span>
+          <span class="group-right">
+            <span class="group-count">{group.items.length}</span>
+            <input
+              type="checkbox"
+              class="group-check"
+              aria-label={`Select all ${group.title} items`}
+              checked={groupState(group) === 'all'}
+              use:indeterminate={groupState(group) === 'some'}
+              disabled={!group.items.length}
+              on:change={() => toggleGroup(group)}
+            />
+          </span>
         </header>
 
         <div class="item-list">
@@ -311,26 +316,18 @@
     letter-spacing: 0;
   }
 
-  .select-all {
+  .group-right {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    width: max-content;
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 10px;
-    color: var(--ink-text);
-    cursor: pointer;
-    font: 12px var(--font-ui);
-    text-transform: lowercase;
+    gap: 10px;
   }
 
-  .select-all:hover {
-    background: rgba(255, 255, 255, 0.06);
+  .group-count {
+    color: var(--ink-text-dim);
+    font: 11px var(--font-num);
   }
 
-  .select-all input {
+  .group-check {
     width: 16px;
     height: 16px;
     margin: 0;
@@ -338,9 +335,9 @@
     cursor: pointer;
   }
 
-  .select-all code {
-    color: var(--ink-text-dim);
-    font: 10px var(--font-num);
+  .group-check:disabled {
+    cursor: default;
+    opacity: 0.4;
   }
 
   .tier-graph {
