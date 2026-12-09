@@ -108,8 +108,8 @@ func KnownAppExtra(variant string) []struct {
 	Class Class
 } {
 	lower := strings.ToLower(variant)
-	switch {
-	case lower == "code" || lower == "vscode" || lower == "visual studio code":
+	switch lower {
+	case "code", "vscode", "visual studio code":
 		return []struct {
 			Path  string
 			Class Class
@@ -117,7 +117,7 @@ func KnownAppExtra(variant string) []struct {
 			{Path: ".vscode/extensions", Class: Class{Label: ClassSettings, Tier: "risk", Data: true}},
 			{Path: ".vscode", Class: Class{Label: ClassSettings, Tier: "risk", Data: true}},
 		}
-	case lower == "steam":
+	case "steam":
 		return []struct {
 			Path  string
 			Class Class
@@ -127,7 +127,7 @@ func KnownAppExtra(variant string) []struct {
 			{Path: ".local/share/Steam/logs", Class: Class{Label: ClassCache, Tier: "safe", Cache: true}},
 			{Path: ".local/share/Steam/config/htmlcache", Class: Class{Label: ClassCache, Tier: "safe", Cache: true}},
 		}
-	case lower == "jetbrains":
+	case "jetbrains":
 		return []struct {
 			Path  string
 			Class Class

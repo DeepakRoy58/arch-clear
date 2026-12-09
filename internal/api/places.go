@@ -137,7 +137,7 @@ func readDrives() ([]Place, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read mounts: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	drives := parseMountInfo(file)
 	for index := range drives {
 		var stats syscall.Statfs_t
