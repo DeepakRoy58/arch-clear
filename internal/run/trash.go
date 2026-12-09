@@ -43,7 +43,7 @@ func MoveToTrash(path, home string) error {
 	}
 	if err := os.Rename(path, filepath.Join(filesDir, name)); err != nil {
 		if copyErr := copyToTrash(path, filepath.Join(filesDir, name)); copyErr != nil {
-			os.Remove(infoPath)
+			_ = os.Remove(infoPath)
 			return fmt.Errorf("move to trash: %w", err)
 		}
 	}
@@ -69,11 +69,11 @@ func copyToTrash(source, target string) error {
 	}
 	if _, err := io.Copy(output, input); err != nil {
 		_ = output.Close()
-		os.Remove(target)
+		_ = os.Remove(target)
 		return err
 	}
 	if err := output.Close(); err != nil {
-		os.Remove(target)
+		_ = os.Remove(target)
 		return err
 	}
 	return os.Remove(source)

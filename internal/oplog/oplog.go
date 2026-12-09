@@ -66,7 +66,7 @@ func Read(home string) ([]Entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open operations log: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	entries := make([]Entry, 0)
 	scanner := bufio.NewScanner(file)
