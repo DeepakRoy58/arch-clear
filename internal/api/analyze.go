@@ -127,7 +127,7 @@ func (s *Service) AnalyzeFolder(path string) (FolderReport, error) {
 				entry.NoAccess = true
 				report.Unreadable++
 			} else {
-				handle.Close()
+				_ = handle.Close()
 			}
 		} else {
 			entry.Size, entry.Files = measure(childPath, rootDevice, stopped)
@@ -217,7 +217,7 @@ func filesystemSpace(path string) (int64, int64, error) {
 // measure sums one entry recursively, never following symlinks or crossing mounts.
 func measure(path string, rootDevice uint64, stopped func() bool) (int64, int64) {
 	var size, files int64
-	filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
+	_ = filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
 		if stopped != nil && stopped() {
 			return filepath.SkipAll
 		}

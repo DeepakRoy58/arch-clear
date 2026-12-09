@@ -357,7 +357,7 @@ func (s *scanner) addClassified(path string, class Class) {
 		if handle, err := os.Open(path); err != nil {
 			row.NoAccess = true
 		} else {
-			handle.Close()
+			_ = handle.Close()
 		}
 	}
 	row.Default = (class.Cache || class.Label == ClassApplication) && row.InUse == "" && !row.NoAccess
@@ -392,7 +392,7 @@ func (s *scanner) addRoot(path, label, tier string, ticked bool) {
 		if handle, err := os.Open(path); err != nil {
 			row.NoAccess = true
 		} else {
-			handle.Close()
+			_ = handle.Close()
 		}
 	}
 	row.Default = ticked && tier != "speculative" && row.InUse == "" && !row.NoAccess
@@ -418,7 +418,7 @@ func walkSize(path, home string) (int64, int64) {
 	if stat, ok := rootInfo.Sys().(*syscall.Stat_t); ok {
 		rootDevice = uint64(stat.Dev)
 	}
-	filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
+	_ = filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if entry != nil && entry.IsDir() {
 				return filepath.SkipDir

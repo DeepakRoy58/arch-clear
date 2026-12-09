@@ -44,11 +44,11 @@ func Append(home string, entry Entry) error {
 	}
 	data, err := json.Marshal(entry)
 	if err != nil {
-		file.Close()
+		_ = file.Close()
 		return fmt.Errorf("encode operation: %w", err)
 	}
 	if _, err := file.Write(append(data, '\n')); err != nil {
-		file.Close()
+		_ = file.Close()
 		return fmt.Errorf("write operation: %w", err)
 	}
 	if err := file.Close(); err != nil {

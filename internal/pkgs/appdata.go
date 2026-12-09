@@ -75,26 +75,31 @@ type Class struct {
 // ClassifyName maps a child name to its class using the name rules.
 func ClassifyName(name string) Class {
 	lower := strings.ToLower(strings.TrimSpace(name))
-	switch {
-	case gpuCacheNames[lower]:
+	if gpuCacheNames[lower] {
 		return Class{Label: "gpu cache", Tier: "safe", Cache: true}
-	case crashNames[lower]:
-		return Class{Label: "crash reports", Tier: "safe", Cache: true}
-	case logNames[lower]:
-		return Class{Label: "logs", Tier: "safe", Cache: true}
-	case electronCacheNames[lower]:
-		return Class{Label: "electron cache", Tier: "safe", Cache: true}
-	case otherCacheNames[lower]:
-		return Class{Label: "thumbnails", Tier: "safe", Cache: true}
-	case signInNames[lower]:
-		return Class{Label: ClassSignIn, Tier: "risk", Data: true, Signs: true}
-	case workspaceNames[lower]:
-		return Class{Label: ClassWorkspace, Tier: "review"}
-	case settingsNames[lower]:
-		return Class{Label: ClassSettings, Tier: "risk", Data: true}
-	default:
-		return Class{Label: ClassAppData, Tier: "review"}
 	}
+	if crashNames[lower] {
+		return Class{Label: "crash reports", Tier: "safe", Cache: true}
+	}
+	if logNames[lower] {
+		return Class{Label: "logs", Tier: "safe", Cache: true}
+	}
+	if electronCacheNames[lower] {
+		return Class{Label: "electron cache", Tier: "safe", Cache: true}
+	}
+	if otherCacheNames[lower] {
+		return Class{Label: "thumbnails", Tier: "safe", Cache: true}
+	}
+	if signInNames[lower] {
+		return Class{Label: ClassSignIn, Tier: "risk", Data: true, Signs: true}
+	}
+	if workspaceNames[lower] {
+		return Class{Label: ClassWorkspace, Tier: "review"}
+	}
+	if settingsNames[lower] {
+		return Class{Label: ClassSettings, Tier: "risk", Data: true}
+	}
+	return Class{Label: ClassAppData, Tier: "review"}
 }
 
 // KnownAppExtra returns extra roots for a known app family.

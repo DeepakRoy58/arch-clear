@@ -271,15 +271,15 @@ func applicationFromEntry(path string, root desktopRoot, values map[string]strin
 		}
 	}
 	return Application{
-		ID:          filepath.Clean(path),
-		Name:        name,
-		Source:      root.source,
-		DesktopFile: path,
-		Exec:        execLine,
-		Icon:        resolveIcon(values["Icon"]),
+		ID:             filepath.Clean(path),
+		Name:           name,
+		Source:         root.source,
+		DesktopFile:    path,
+		Exec:           execLine,
+		Icon:           resolveIcon(values["Icon"]),
 		StartupWMClass: strings.TrimSpace(values["StartupWMClass"]),
-		Categories:  categories,
-		Startup:     root.startup,
+		Categories:     categories,
+		Startup:        root.startup,
 	}, true
 }
 

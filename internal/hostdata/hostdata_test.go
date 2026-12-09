@@ -53,7 +53,7 @@ func TestApplicationFromDesktopEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	_, err = file.WriteString("[Desktop Entry]\nName=Sample Editor\nExec=sample-editor %F\nIcon=sample-editor\nCategories=Development;TextEditor;\n")
 	if err != nil {

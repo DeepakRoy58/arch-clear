@@ -45,7 +45,6 @@ type cpuCounters struct {
 	total uint64
 }
 
-
 func Snapshot() (SystemStatus, error) {
 	beforeCPU, err := readCPUCounters()
 	if err != nil {
