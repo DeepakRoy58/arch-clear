@@ -208,7 +208,7 @@ function stubService(config) {
           Active: 0,
           Rows: [
             { Path: 'pacman package firefox', Label: 'application', Tier: 'proven', Kind: 'pacman', Package: 'firefox', Size: 209715200, Default: true },
-            { Path: '/fixture/root/.config/firefox', Label: 'config', Tier: 'probable', Kind: 'file', Size: 1048576, Default: true },
+            { Path: '/fixture/root/.config/firefox', Label: 'settings', Tier: 'risk', Kind: 'file', Size: 1048576, Default: false },
             { Path: '/fixture/root/.cache/firefox', Label: 'cache', Tier: 'probable', Kind: 'file', Size: 524288, Default: true },
             { Path: '/fixture/root/.config/firefox-backup', Label: 'possible leftover', Tier: 'speculative', Kind: 'file', Size: 1024, Default: false }
           ]
@@ -456,23 +456,28 @@ try {
   assert.match(await firstLeftover.locator('.leftover-size').innerText(), /^(\d|empty|\?)/, 'the size column must be a size')
   const speculative = page.locator('[data-leftover-row="/fixture/root/.config/firefox-backup"] input')
   assert.equal(await speculative.isChecked(), false, 'speculative rows start unticked')
+  await page.locator('.caches-only').click()
+  assert.equal(await page.locator('[data-leftover-row="/fixture/root/.cache/firefox"] input').isChecked(), true, 'caches only ticks cache rows')
+  assert.equal(await page.locator('[data-leftover-row="/fixture/root/.config/firefox"] input').isChecked(), false, 'caches only leaves settings rows alone')
+  assert.match(await page.locator('.remove-pill').innerText(), /^clean up · /)
+  await page.locator('[data-leftover-row="pacman package firefox"] input').check()
+  await page.waitForFunction(() => document.querySelector('.remove-pill')?.innerText === 'remove 2')
   assert.equal(await page.locator('.apps-count').innerText(), '1 apps · 200.0 mib')
   const appsFooterText = await page.locator('.apps-count').innerText()
-  assert.equal(await page.locator('.remove-pill').innerText(), 'remove 3')
   assert.equal(await page.locator('.mini-app-icon').count(), 1)
   await page.screenshot({ path: '/tmp/arch-clear-apps.png' })
 
   await page.locator('.remove-pill').click()
   await page.waitForSelector('.confirm-dialog')
   assert.equal(await page.locator('.confirm-dialog h2').innerText(), 'remove these items?')
-  assert.equal(await page.locator('[data-confirm-list] li').count(), 3, 'the dialog lists exactly the ticked rows')
-  assert.equal(await page.locator('.confirm-action').innerText(), 'remove 3')
+  assert.equal(await page.locator('[data-confirm-list] li').count(), 2, 'the dialog lists exactly the ticked rows')
+  assert.equal(await page.locator('.confirm-action').innerText(), 'remove 2')
   await page.locator('.confirm-action').click()
   await page.waitForFunction(() => document.querySelectorAll('[data-app-row]').length === 1)
   const packageCall = await page.evaluate(() => window.__state.packageCall)
   assert.deepEqual(packageCall.names, ['firefox'])
   const leftoverCall = await page.evaluate(() => window.__state.leftoverCall)
-  assert.equal(leftoverCall.paths.length, 2, 'leftover files go through the leftover executor')
+  assert.equal(leftoverCall.paths.length, 1, 'leftover files go through the leftover executor')
   const appsRowsAfterRemoval = await page.locator('[data-app-row]').count()
 
   await page.getByRole('tab', { name: 'analyze' }).click()
