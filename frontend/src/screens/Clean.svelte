@@ -477,7 +477,7 @@
     height: 18px;
     border: 1.5px solid var(--ink-text-faint);
     border-radius: 5px;
-    color: #0D0D0F;
+    color: var(--pill-text);
     pointer-events: none;
     transition: background 120ms var(--easing), border-color 120ms var(--easing);
   }
@@ -488,15 +488,15 @@
 
   .check-box.checked,
   .check-box.mixed {
-    border-color: #F7F8F8;
-    background: #F7F8F8;
+    border-color: var(--ink-text);
+    background: var(--ink-text);
   }
 
   .check-box .dash {
     width: 8px;
     height: 2px;
     border-radius: 1px;
-    background: #0D0D0F;
+    background: var(--pill-text);
   }
 
   .group-check:focus-visible + .check-box {
@@ -520,10 +520,10 @@
 
   .bar-tooltip {
     align-self: flex-start;
-    padding: 3px 8px;
+    padding: 4px 8px;
     border: 1px solid var(--ink-hairline);
     border-radius: 8px;
-    background: #16181b;
+    background: var(--surface-popover);
     color: var(--ink-text);
     font: 11px var(--font-num);
     text-transform: lowercase;

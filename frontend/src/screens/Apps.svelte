@@ -546,7 +546,7 @@
   }
   .search-field input {
     width: 100%;
-    padding: 9px 0;
+    padding: 10px 0;
     border: 0;
     outline: 0;
     background: transparent;
@@ -668,7 +668,7 @@
     gap: 6px;
   }
   .source-chip {
-    padding: 1px 6px;
+    padding: 2px 6px;
     border: 1px solid var(--ink-hairline);
     border-radius: 999px;
     color: var(--ink-text-dim);
@@ -826,6 +826,30 @@
     overflow: hidden;
     white-space: nowrap;
   }
+  @media (max-width: 1000px) {
+    .apps-footer {
+      gap: 8px;
+      max-width: calc(100% - 32px);
+      padding: 0 8px 0 12px;
+    }
+
+    .mini-icons,
+    .footer-chip,
+    .dot {
+      display: none;
+    }
+
+    .apps-count {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .remove-pill {
+      min-width: 112px;
+    }
+  }
+
   .footer-chip {
     flex: 0 0 auto;
     height: 32px;

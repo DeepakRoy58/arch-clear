@@ -106,7 +106,7 @@
     padding: 4px;
     border: 1px solid var(--ink-hairline);
     border-radius: 10px;
-    background: #1c1d22;
+    background: var(--surface-popover-raised);
     list-style: none;
   }
 

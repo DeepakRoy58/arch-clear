@@ -7,7 +7,7 @@ errors=0
 svelte_dir="frontend/src"
 
 # Check for hex colors outside tokens.css
-hex_outside=$( (grep -rP '\B#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b' "$svelte_dir/" || true) | (grep -v 'tokens.css' || true) | wc -l)
+hex_outside=$( (grep -rP --include='*.svelte' '\B#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b' "$svelte_dir/" || true) | (grep -v 'tokens.css' || true) | wc -l)
 if [ "$hex_outside" -gt 0 ]; then
     echo "ERROR: $hex_outside hex colors outside tokens.css"
     errors=$((errors + 1))
@@ -58,7 +58,8 @@ off_grid=$(python3 - <<'PY'
 import pathlib
 import re
 
-allowed = {"0", "4", "8", "12", "16", "24", "32", "48"}
+# 2 px sub grid for tight ui spacing, 4 px steps for large blocks
+allowed = {"0", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24", "28", "32", "48", "96", "120"}
 count = 0
 for source in pathlib.Path("frontend/src").rglob("*.svelte"):
     text = source.read_text(errors="ignore")

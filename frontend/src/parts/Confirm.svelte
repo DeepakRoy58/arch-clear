@@ -67,7 +67,7 @@
     padding: 24px;
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-window);
-    background: #17181a;
+    background: var(--surface-dialog);
     color: var(--ink-text);
     font-family: var(--font-ui);
   }
@@ -135,7 +135,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: #E5534B;
+    accent-color: var(--tier-risk);
   }
 
   .confirm-error {
@@ -157,7 +157,7 @@
   }
 
   button {
-    padding: 9px 18px;
+    padding: 10px 18px;
     border-radius: var(--radius-pill);
     cursor: pointer;
     text-transform: lowercase;
