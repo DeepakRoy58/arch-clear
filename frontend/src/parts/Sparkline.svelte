@@ -19,10 +19,12 @@
     const min = Math.min(...list)
     const max = Math.max(...list)
     const range = max - min || 1
-    const pad = 3
+    const padY = 4
+    const padX = 14
+    const innerW = Math.max(1, w - padX * 2)
     return list.map((value, index) => ({
-      x: list.length === 1 ? w / 2 : (index / (list.length - 1)) * w,
-      y: h - pad - ((value - min) / range) * (h - pad * 2)
+      x: list.length === 1 ? w / 2 : padX + (index / (list.length - 1)) * innerW,
+      y: h - padY - ((value - min) / range) * (h - padY * 2)
     }))
   }
 
@@ -60,9 +62,10 @@
 
 <style>
   .sparkline {
+    display: block;
     width: 100%;
     height: 100%;
-    overflow: visible;
+    overflow: hidden;
   }
 
   .line {

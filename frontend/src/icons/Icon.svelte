@@ -24,6 +24,7 @@
     disk: ['M4 6h16v12H4z', 'M8 10h8M8 14h5'],
     lock: ['M7 11V8a5 5 0 0 1 10 0v3', 'M5 11h14v9H5z'],
     drive: ['M4 7h16v10H4z', 'M7 13h.01M10 13h6'],
+    'chevron-right': ['m9 6 6 6-6 6'],
     folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'],
     file: ['M6 3h8l4 4v14H6z', 'M14 3v5h4'],
     'icon-neutral': ['M12 3l8 4v10l-8 4-8-4V7l8-4z', 'M4 7l8 4 8-4M12 11v10']

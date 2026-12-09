@@ -135,6 +135,66 @@
     }
   }
 
+  const sectionDefaults = { safe: false, review: true, risk: true }
+  let openSections = {}
+  let hoveredSegment = ''
+  let pulseKey = ''
+
+  $: openState = buildOpenState(groups, openSections)
+
+  function buildOpenState(list, stored) {
+    return Object.fromEntries(list.map((group) => [
+      group.key,
+      group.key in stored ? stored[group.key] : readOpen(group)
+    ]))
+  }
+
+  function readOpen(group) {
+    if (!group.items.length) return false
+    try {
+      const stored = sessionStorage.getItem(`clean-section-${group.key}`)
+      if (stored !== null) return stored === 'open'
+    } catch {
+      // session storage is optional
+    }
+    return sectionDefaults[group.key]
+  }
+
+  function isOpen(group) {
+    return Boolean(openState[group.key]) && group.items.length > 0
+  }
+
+  function toggleSection(group) {
+    if (!group.items.length) return
+    const next = !isOpen(group)
+    openSections = { ...openSections, [group.key]: next }
+    try {
+      sessionStorage.setItem(`clean-section-${group.key}`, next ? 'open' : 'closed')
+    } catch {
+      // session storage is optional
+    }
+  }
+
+  function jumpTo(group) {
+    openSections = { ...openSections, [group.key]: true }
+    try {
+      sessionStorage.setItem(`clean-section-${group.key}`, 'open')
+    } catch {
+      // session storage is optional
+    }
+    pulseKey = group.key
+    setTimeout(() => (pulseKey = ''), 700)
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-clean-section="${group.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  function sharePercent(size) {
+    if (!totalSize || !size) return '0%'
+    const percent = (size / totalSize) * 100
+    return percent < 1 ? '<1%' : `${Math.round(percent)}%`
+  }
+
   function iconFor(item) {
     const text = `${item.name || ''} ${item.path || ''} ${item.reason || ''}`.toLowerCase()
     if (/chrom|brave|firefox|mozilla|wasm|browser/.test(text)) return 'network'
@@ -177,18 +237,38 @@
 
 
 
-    <div class="tier-graph" role="img" aria-label={`safe ${displaySize(tierTotals[0])}, review ${displaySize(tierTotals[1])}, risk ${displaySize(tierTotals[2])}`}>
+    <div class="tier-graph" role="group" aria-label="reclaimable by category" data-tier-graph>
       {#each groupDefinitions as group, index}
-        <span class={`tier-segment ${group.key}`} style={`width: ${tierWidths[index]}`} title={`${group.title} ${displaySize(tierTotals[index])}`}></span>
+        {#if tierTotals[index] > 0}
+          <button
+            type="button"
+            class={`tier-segment ${group.key}`}
+            class:dim={hoveredSegment && hoveredSegment !== group.key}
+            style={`flex: ${tierTotals[index]} 1 0;`}
+            aria-label={`${group.title}, ${displaySize(tierTotals[index])}, ${sharePercent(tierTotals[index]) === '<1%' ? 'under 1 percent' : sharePercent(tierTotals[index])}`}
+            on:mouseenter={() => (hoveredSegment = group.key)}
+            on:mouseleave={() => (hoveredSegment = '')}
+            on:focus={() => (hoveredSegment = group.key)}
+            on:blur={() => (hoveredSegment = '')}
+            on:click={() => jumpTo(group)}
+          ></button>
+        {/if}
       {/each}
     </div>
+    {#if hoveredSegment}
+      {@const hoveredGroup = groups.find((group) => group.key === hoveredSegment)}
+      {@const hoveredIndex = groupDefinitions.findIndex((group) => group.key === hoveredSegment)}
+      <span class="bar-tooltip" role="status">
+        {hoveredGroup.title} · {displaySize(tierTotals[hoveredIndex])} · {sharePercent(tierTotals[hoveredIndex])} · {hoveredGroup.items.length} items
+      </span>
+    {/if}
     <ul class="tier-legend">
       {#each groupDefinitions as group, index}
-        <li class={group.key}>
+        <li class={group.key} class:hovered={hoveredSegment === group.key}>
           <span class="tier-swatch"></span>
           <span class="tier-title">{group.title}</span>
           <span class="tier-size">{displaySize(tierTotals[index])}</span>
-          <span class="tier-share">{totalSize ? Math.round((tierTotals[index] / totalSize) * 100) : 0}%</span>
+          <span class="tier-share">{sharePercent(tierTotals[index])}</span>
         </li>
       {/each}
     </ul>
@@ -196,63 +276,94 @@
 
   <div class="groups">
     {#each groups as group (group.key)}
-      <section class="item-group" data-clean-section={group.key} aria-label={group.key}>
-        <header class="group-heading">
+      <section class="item-group" class:empty={!group.items.length} class:pulse={pulseKey === group.key} data-clean-section={group.key} aria-label={group.title}>
+        <header
+          class="group-heading"
+          class:sticky={openState[group.key] && group.items.length > 0}
+          role="button"
+          tabindex={group.items.length ? 0 : -1}
+          aria-expanded={openState[group.key] && group.items.length > 0}
+          aria-controls={`clean-body-${group.key}`}
+          aria-disabled={!group.items.length}
+          on:click={() => toggleSection(group)}
+          on:keydown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              toggleSection(group)
+            }
+          }}
+        >
+          {#if group.items.length}
+            <span class="chevron" class:open={openState[group.key] && group.items.length > 0} aria-hidden="true">
+              <Icon name="chevron-right" size={16} />
+            </span>
+          {:else}
+            <span class="chevron-slot" aria-hidden="true"></span>
+          {/if}
+          <span class={`group-dot ${group.key}`} aria-hidden="true"></span>
           <h2>{group.title}</h2>
+          <span class="group-count">{group.items.length}</span>
+          <span class="visually-hidden">toggle {group.title} section</span>
           <span class="group-right">
-            <span class="group-count">{group.items.length}</span>
-            <input
-              type="checkbox"
-              class="group-check"
-              aria-label={`Select all ${group.title} items`}
-              checked={groupState(group) === 'all'}
-              use:indeterminate={groupState(group) === 'some'}
-              disabled={!group.items.length}
-              on:change={() => toggleGroup(group)}
-            />
+            <span class="group-size">{displaySize(tierTotals[groupDefinitions.findIndex((definition) => definition.key === group.key)])}</span>
+            {#if group.items.length && group.key !== 'risk'}
+              <span class="group-check-wrap" on:click|stopPropagation={() => toggleGroup(group)} role="presentation">
+                <input
+                  type="checkbox"
+                  class="group-check"
+                  aria-label={`Select all ${group.title} items`}
+                  checked={groupState(group) === 'all'}
+                  use:indeterminate={groupState(group) === 'some'}
+                  on:change={() => toggleGroup(group)}
+                  on:click|stopPropagation
+                />
+              </span>
+            {/if}
           </span>
         </header>
 
-        <div class="item-list">
-          {#if group.items.length}
-            {#each group.items as item, index (item.path)}
-              <div class="clean-row" class:selected={selectedPaths.includes(item.path)} data-clean-row>
-                <label class="row-main">
-                  <input
-                    class="selection-input"
-                    type="checkbox"
-                    aria-label={`Select ${item.name || item.path}`}
-                    checked={selectedPaths.includes(item.path)}
-                    disabled={rootItemsLocked(item.path)}
-                    title={rootItemsLocked(item.path) ? `${lockReason}, root items are locked` : undefined}
-                    on:change={() => onToggle(item.path)}
-                  />
-                  <span class="row-icon" aria-hidden="true"><Icon name={iconFor(item)} size={16} /></span>
-                  <span class="row-copy">
-                    <strong>{item.name || item.path}</strong>
-                    <span>{item.reason}</span>
-                  </span>
-                </label>
-                <span class="row-size">{displaySize(item.size)}</span>
-                <button
-                  type="button"
-                  class="path-toggle"
-                  aria-label={`${expandedPaths.includes(item.path) ? 'Hide' : 'Show'} path for ${item.name || item.path}`}
-                  aria-expanded={expandedPaths.includes(item.path)}
-                  aria-controls={`child-path-${group.key}-${index}`}
-                  on:click={() => toggleExpanded(item.path)}
-                >{expandedPaths.includes(item.path) ? '−' : '+'}</button>
+        <div class="group-body" class:open={openState[group.key] && group.items.length > 0} id={`clean-body-${group.key}`}>
+          <div class="group-body-inner">
+            {#if openState[group.key] && group.items.length > 0}
+              <div class="item-list">
+                {#each group.items as item, index (item.path)}
+                  <div class="clean-row" class:selected={selectedPaths.includes(item.path)} data-clean-row>
+                    <label class="row-main">
+                      <input
+                        class="selection-input"
+                        type="checkbox"
+                        aria-label={`Select ${item.name || item.path}`}
+                        checked={selectedPaths.includes(item.path)}
+                        disabled={rootItemsLocked(item.path)}
+                        title={rootItemsLocked(item.path) ? `${lockReason}, root items are locked` : undefined}
+                        on:change={() => onToggle(item.path)}
+                      />
+                      <span class="row-icon" aria-hidden="true"><Icon name={iconFor(item)} size={16} /></span>
+                      <span class="row-copy">
+                        <strong>{item.name || item.path}</strong>
+                        <span>{item.reason}</span>
+                      </span>
+                    </label>
+                    <span class="row-size">{displaySize(item.size)}</span>
+                    <button
+                      type="button"
+                      class="path-toggle"
+                      aria-label={`${expandedPaths.includes(item.path) ? 'Hide' : 'Show'} path for ${item.name || item.path}`}
+                      aria-expanded={expandedPaths.includes(item.path)}
+                      aria-controls={`child-path-${group.key}-${index}`}
+                      on:click={() => toggleExpanded(item.path)}
+                    >{expandedPaths.includes(item.path) ? '−' : '+'}</button>
+                  </div>
+                  {#if expandedPaths.includes(item.path)}
+                    <div class="child-paths" id={`child-path-${group.key}-${index}`}>
+                      <span>path</span>
+                      <code>{item.path}</code>
+                    </div>
+                  {/if}
+                {/each}
               </div>
-              {#if expandedPaths.includes(item.path)}
-                <div class="child-paths" id={`child-path-${group.key}-${index}`}>
-                  <span>path</span>
-                  <code>{item.path}</code>
-                </div>
-              {/if}
-            {/each}
-          {:else}
-            <div class="empty-row">no items</div>
-          {/if}
+            {/if}
+          </div>
         </div>
       </section>
     {/each}
@@ -349,6 +460,17 @@
     background: var(--ink-card-raised);
   }
 
+  .bar-tooltip {
+    align-self: flex-start;
+    padding: 3px 8px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 8px;
+    background: #16181b;
+    color: var(--ink-text);
+    font: 11px var(--font-num);
+    text-transform: lowercase;
+  }
+
   .tier-legend {
     display: flex;
     flex-wrap: wrap;
@@ -372,9 +494,13 @@
     border-radius: 2px;
   }
 
-  .tier-legend li.safe .tier-swatch { background: var(--tier-safe-accent); }
-  .tier-legend li.review .tier-swatch { background: var(--tier-review); }
-  .tier-legend li.risk .tier-swatch { background: var(--tier-risk); }
+  .tier-legend li.safe .tier-swatch { background: var(--cat-safe); }
+  .tier-legend li.review .tier-swatch { background: var(--cat-review); }
+  .tier-legend li.risk .tier-swatch { background: var(--cat-risk); }
+
+  .tier-legend li.hovered {
+    color: var(--ink-text);
+  }
 
   .tier-title {
     text-transform: lowercase;
@@ -391,24 +517,28 @@
   }
 
   .tier-segment {
+    min-width: 6px;
     height: 100%;
-    transition: width var(--motion-expand-collapse) var(--easing);
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    transition: flex-grow 300ms var(--easing), opacity 120ms var(--easing);
   }
 
-  .tier-segment {
-    transition: width 600ms var(--easing);
+  .tier-segment.dim {
+    opacity: 0.45;
   }
 
   .tier-segment.safe {
-    background: var(--tier-safe-accent);
+    background: var(--cat-safe);
   }
 
   .tier-segment.review {
-    background: var(--tier-review);
+    background: var(--cat-review);
   }
 
   .tier-segment.risk {
-    background: var(--tier-risk);
+    background: var(--cat-risk);
   }
 
   .groups {
@@ -420,19 +550,76 @@
   .item-group {
     min-width: 0;
     padding: 0 16px;
-    overflow: hidden;
     border: 1px solid var(--ink-hairline);
     border-radius: var(--radius-card);
     background: var(--ink-card);
   }
 
+  .item-group.empty {
+    opacity: 0.45;
+  }
+
   .group-heading {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 34px;
+    gap: 10px;
+    min-height: 40px;
     border-bottom: 1px solid var(--ink-hairline);
+    cursor: pointer;
+    outline: none;
   }
+
+  .group-heading.sticky {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #0B0C0E;
+  }
+
+  .group-heading:focus-visible {
+    outline: 2px solid var(--screen-accent);
+    outline-offset: -2px;
+  }
+
+  .item-group.pulse .group-heading {
+    animation: header-pulse 600ms var(--easing);
+  }
+
+  @keyframes header-pulse {
+    0%, 100% { background: #0B0C0E; }
+    30% { background: rgba(141, 180, 230, 0.16); }
+  }
+
+  .chevron {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--ink-text-dim);
+    transition: transform 180ms var(--easing);
+  }
+
+  .group-heading:hover .chevron {
+    color: var(--ink-text);
+  }
+
+  .chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .chevron-slot {
+    width: 28px;
+  }
+
+  .group-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .group-dot.safe { background: var(--cat-safe); }
+  .group-dot.review { background: var(--cat-review); }
+  .group-dot.risk { background: var(--cat-risk); }
 
   .group-heading h2 {
     margin: 0;
@@ -446,6 +633,55 @@
   .child-paths span {
     color: var(--ink-text-dim);
     font: 11px var(--font-ui);
+  }
+
+  .group-count {
+    font: 11px var(--font-num);
+  }
+
+  .group-size {
+    font: 11px var(--font-num);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .group-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+  }
+
+  .group-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: hidden;
+    transition: grid-template-rows 200ms var(--easing);
+  }
+
+  .group-body.open {
+    grid-template-rows: 1fr;
+  }
+
+  .group-body-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .group-body,
+    .chevron,
+    .tier-segment {
+      transition: none;
+    }
   }
 
   .item-list {
