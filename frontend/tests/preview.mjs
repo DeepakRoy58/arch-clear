@@ -1015,9 +1015,18 @@ try {
           }
         }
       }
-      return { scrollers: scrollers.length, gutter: [...new Set(gutter)], checked, violations: violations.slice(0, 5) }
+      const thumb = scrollers.length ? getComputedStyle(scrollers[0], '::-webkit-scrollbar-thumb') : null
+      return {
+        scrollers: scrollers.length,
+        gutter: [...new Set(gutter)],
+        checked,
+        violations: violations.slice(0, 5),
+        thumbInset: thumb ? thumb.borderTopWidth : '',
+        thumbWidth: thumb ? thumb.borderLeftWidth : ''
+      }
     })
-    const scrollbarPassed = scrollbar.gutter.every((value) => Math.abs(value - 8) <= 1) && scrollbar.violations.length === 0
+    const scrollbarPassed = scrollbar.gutter.every((value) => Math.abs(value - 8) <= 1) && scrollbar.violations.length === 0 &&
+      (scrollbar.thumbInset === '' || scrollbar.thumbInset === '8px') && (scrollbar.thumbWidth === '' || scrollbar.thumbWidth === '2px')
     console.log(`scrollbar gate ${screen}: ${scrollbarPassed ? 'PASS' : 'FAIL'} ${JSON.stringify(scrollbar)}`)
     assert.ok(scrollbarPassed, `scrollbar gate failed on ${screen}`)
     const rootBackground = await page.evaluate(() => getComputedStyle(document.querySelector('.app-window')).backgroundImage)
