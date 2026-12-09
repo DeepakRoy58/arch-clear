@@ -390,6 +390,13 @@ try {
   await page.getByRole('option', { name: '30 days' }).click()
   await page.waitForFunction(() => window.__state.saved?.AISessionDays === 30)
 
+  const selectAll = page.locator('.select-all input')
+  await selectAll.check()
+  assert.equal(await page.locator('.selection-count').innerText(), '2 selected', 'select all must tick every item')
+  assert.match(await page.locator('.select-all').innerText(), /clear/, 'the label flips to clear when everything is ticked')
+  await selectAll.uncheck()
+  assert.equal(await page.locator('.selection-count').innerText(), '0 selected', 'clear must untick everything')
+
   const firstRow = page.locator('[data-clean-row]').first()
   await firstRow.locator('.row-copy').click()
   assert.equal(await firstRow.locator('.selection-input').isChecked(), true, 'row tick must be checked')

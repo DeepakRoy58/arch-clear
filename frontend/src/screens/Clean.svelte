@@ -108,6 +108,27 @@
     animationFrame = requestAnimationFrame(step)
   }
 
+  $: selectedCount = items.filter((item) => selectedPaths.includes(item.path)).length
+  $: allSelected = items.length > 0 && selectedCount === items.length
+  $: someSelected = selectedCount > 0 && !allSelected
+
+  function indeterminate(node, value) {
+    node.indeterminate = value
+    return {
+      update(value) {
+        node.indeterminate = value
+      }
+    }
+  }
+
+  function toggleAll() {
+    if (allSelected) {
+      for (const item of items) if (selectedPaths.includes(item.path)) onToggle(item.path)
+    } else {
+      for (const item of items) if (!selectedPaths.includes(item.path)) onToggle(item.path)
+    }
+  }
+
   function iconFor(item) {
     const text = `${item.name || ''} ${item.path || ''} ${item.reason || ''}`.toLowerCase()
     if (/chrom|brave|firefox|mozilla|wasm|browser/.test(text)) return 'network'
@@ -147,6 +168,20 @@
       <p>reclaimable</p>
       <strong data-reclaimable-bytes={Math.round(shownSize)}>{reclaimableParts[0]} <span>{reclaimableParts.slice(1).join(' ')}</span></strong>
     </div>
+
+    <label class="select-all" title={allSelected ? 'clear every item' : 'select every safe, review and risk item'}>
+      <input
+        type="checkbox"
+        checked={allSelected}
+        use:indeterminate={someSelected}
+        on:change={toggleAll}
+        aria-label={allSelected ? 'clear all items' : 'select all items'}
+      />
+      <span>{allSelected ? 'clear' : 'select all'}</span>
+      {#if selectedCount}
+        <code>{selectedCount} / {items.length}</code>
+      {/if}
+    </label>
 
     <div class="tier-graph" role="img" aria-label={`safe ${displaySize(tierTotals[0])}, review ${displaySize(tierTotals[1])}, risk ${displaySize(tierTotals[2])}`}>
       {#each groupDefinitions as group, index}
@@ -274,6 +309,38 @@
     color: var(--ink-text-dim);
     font-size: 19px;
     letter-spacing: 0;
+  }
+
+  .select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--ink-hairline);
+    border-radius: 10px;
+    color: var(--ink-text);
+    cursor: pointer;
+    font: 12px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .select-all:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .select-all input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--screen-accent);
+    cursor: pointer;
+  }
+
+  .select-all code {
+    color: var(--ink-text-dim);
+    font: 10px var(--font-num);
   }
 
   .tier-graph {
