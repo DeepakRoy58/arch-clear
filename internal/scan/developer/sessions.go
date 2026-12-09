@@ -12,7 +12,7 @@ import (
 )
 
 type sessionRoot struct {
-	path      string
+	path       string
 	extensions []string
 }
 

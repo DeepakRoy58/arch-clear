@@ -37,7 +37,7 @@ func TestSandboxHomeRequiresTempMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(root)
+	defer func() { _ = os.RemoveAll(root) }()
 
 	if _, err := SandboxHome(root); err == nil {
 		t.Fatal("sandbox without marker must be refused")

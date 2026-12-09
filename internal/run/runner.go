@@ -68,8 +68,8 @@ func (d *DemoPlanExecutor) ExecutePlanWithProgress(p *plan.Plan, report func(Pro
 // PlanExecutor removes validated user paths below Root and defers system cache
 // paths to the privileged helper. TrashReview moves tier 1 items to the trash.
 type PlanExecutor struct {
-	Root         string
-	TrashReview  bool
+	Root        string
+	TrashReview bool
 }
 
 // NewPlanExecutor creates a production executor rooted at the current home.

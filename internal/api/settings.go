@@ -171,13 +171,3 @@ func (s *Service) SandboxPath() string {
 func (s *Service) License() string {
 	return "mit"
 }
-
-// trimPath keeps the middle of long paths for compact display.
-func trimPath(path string, max int) string {
-	if len(path) <= max || max < 8 {
-		return path
-	}
-	head := max / 2
-	tail := max - head - 1
-	return path[:head] + "…" + path[len(path)-tail:]
-}

@@ -33,8 +33,8 @@ func WalkDir(root string, minThickness, maxThickness int) ([]band, error) {
 
 		// Normalized to fill the pane - each band's width percentage
 		bands = append(bands, band{
-			path:    path,
-			size:    size,
+			path:      path,
+			size:      size,
 			thickness: thickness,
 		})
 		return nil
@@ -44,7 +44,7 @@ func WalkDir(root string, minThickness, maxThickness int) ([]band, error) {
 
 // band represents a single sediment band in the analyze screen.
 type band struct {
-	path    string
-	size    int64
+	path      string
+	size      int64
 	thickness int // px, normalized percentage
 }

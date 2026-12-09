@@ -132,21 +132,21 @@ func Save(s Settings) error {
 	}
 	tempName := temp.Name()
 	if _, err := temp.Write(append(data, '\n')); err != nil {
-		temp.Close()
-		os.Remove(tempName)
+		_ = temp.Close()
+		_ = os.Remove(tempName)
 		return fmt.Errorf("write settings: %w", err)
 	}
 	if err := temp.Chmod(0o600); err != nil {
-		temp.Close()
-		os.Remove(tempName)
+		_ = temp.Close()
+		_ = os.Remove(tempName)
 		return fmt.Errorf("protect settings: %w", err)
 	}
 	if err := temp.Close(); err != nil {
-		os.Remove(tempName)
+		_ = os.Remove(tempName)
 		return fmt.Errorf("close settings: %w", err)
 	}
 	if err := os.Rename(tempName, path); err != nil {
-		os.Remove(tempName)
+		_ = os.Remove(tempName)
 		return fmt.Errorf("install settings: %w", err)
 	}
 	return nil
