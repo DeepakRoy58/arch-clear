@@ -57,11 +57,10 @@ jobs:
         run: bash tools/design-lint.sh
 
       - name: shell lint
-        shell: bash
         run: |
-          cd "$GITHUB_WORKSPACE"
-          mapfile -d '' files < <(git ls-files -z '*.sh' 'AppRun')
-          shellcheck "${files[@]}"
+          find . -type f \( -name '*.sh' -o -name 'AppRun' \) \
+            -not -path './.git/*' -not -path './frontend/node_modules/*' -print0 \
+            | xargs -0 -r shellcheck
 
       - name: python lint
         run: ruff check tools/
