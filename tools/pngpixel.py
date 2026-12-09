@@ -7,7 +7,8 @@ import zlib
 
 
 def read_png(path):
-    data = open(path, "rb").read()
+    with open(path, "rb") as handle:
+        data = handle.read()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("not a png")
     pos = 8

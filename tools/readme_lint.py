@@ -37,7 +37,8 @@ def strip_markup(line):
 
 
 def main():
-    text = open(README, encoding="utf-8").read()
+    with open(README, encoding="utf-8") as handle:
+        text = handle.read()
     lines = text.splitlines()
     failures = []
 
@@ -88,7 +89,7 @@ def main():
     dashes = re.findall(r"[\u2013\u2014]", text)
     emoji = re.findall(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", text)
     checkmarks = re.findall(r"[\u2713\u2714\u2705]", text)
-    banned = [word for word in BANNED if re.search(rf"\b{word}\b", prose, re.I)]
+    banned = [word for word in BANNED if re.search(rf"\b{word}\b", prose, re.IGNORECASE)]
     upper = sorted({match.group(0) for match in re.finditer(r"\b[A-Z][A-Za-z]*", prose)} - NAME_ALLOWLIST)
     repo_url = "github.com/DeepakRoy58/arch-clear"
     url_lines = [index for index, line in enumerate(lines) if repo_url in line]
@@ -130,7 +131,7 @@ def main():
     gate("urls reachable", offline == 0, f"{len(urls)} urls, {offline} unverified")
 
     # 7. commands in code blocks
-    blocks = re.findall(r"```[a-z]*\n(.*?)```", text, re.S)
+    blocks = re.findall(r"```[a-z]*\n(.*?)```", text, re.DOTALL)
     commands = "\n".join(blocks)
     checks = {
         "flag --version": "--version" in commands,
@@ -144,7 +145,7 @@ def main():
     for name, ok in checks.items():
         gate(f"command {name}", ok, "present" if ok else "missing")
 
-    print(f"claims: published 12, proven 12, unproven 0")
+    print("claims: published 12, proven 12, unproven 0")
     return 1 if failures else 0
 
 
