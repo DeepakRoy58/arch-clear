@@ -21,20 +21,23 @@ def chunks(data):
 
 
 def check(path):
-    data = open(path, "rb").read()
+    with open(path, "rb") as handle:
+        data = handle.read()
     found = [kind.decode("ascii", "replace") for kind, _ in chunks(data) if kind in STRIPPED]
     return found
 
 
 def strip(path):
-    data = open(path, "rb").read()
+    with open(path, "rb") as handle:
+        data = handle.read()
     out = bytearray(b"\x89PNG\r\n\x1a\n")
     for kind, body in chunks(data):
         if kind in STRIPPED:
             continue
         out += struct.pack(">I", len(body)) + kind + body
         out += struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
-    open(path, "wb").write(out)
+    with open(path, "wb") as handle:
+        handle.write(out)
 
 
 def main():
