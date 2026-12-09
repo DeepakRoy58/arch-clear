@@ -60,7 +60,7 @@ func TestDiscoverPacmanApp(t *testing.T) {
 		t.Fatal("the whole app config folder was offered as one row")
 	}
 	cache := find(rows, filepath.Join(home, ".cache", "my-editor"))
-	if cache == nil || cache.Label != ClassCache || cache.Size != 50 || !cache.Default {
+	if cache == nil || !IsCacheLabel(cache.Label) || cache.Size != 50 || !cache.Default {
 		t.Fatalf("cache row = %+v", cache)
 	}
 	if find(rows, filepath.Join(home, ".ssh", "myeditor")) != nil {
@@ -185,10 +185,10 @@ func TestDiscoverSplitsElectronAppData(t *testing.T) {
 		tier  string
 		tick  bool
 	}{
-		{"Cache", ClassCache, "safe", true},
-		{"Code Cache", ClassCache, "safe", true},
-		{"blob_storage", ClassCache, "safe", true},
-		{"logs", ClassCache, "safe", true},
+		{"Cache", "electron cache", "safe", true},
+		{"Code Cache", "electron cache", "safe", true},
+		{"blob_storage", "electron cache", "safe", true},
+		{"logs", "logs", "safe", true},
 		{"workspaceStorage", ClassWorkspace, "review", false},
 		{"History", ClassWorkspace, "review", false},
 		{"User", ClassSettings, "risk", false},

@@ -6,6 +6,9 @@
   export let onConfirm = () => {}
   export let busy = false
   export let error = ''
+  export let requireAck = false
+  export let acked = false
+  export let onAck = () => {}
 </script>
 
 <div class="confirm-backdrop">
@@ -24,13 +27,20 @@
       {/each}
     </ul>
 
+    {#if requireAck}
+      <label class="confirm-risk">
+        <input type="checkbox" checked={acked} on:change={(event) => onAck(event.currentTarget.checked)} />
+        i understand these are removed permanently
+      </label>
+    {/if}
+
     {#if error}
       <p class="confirm-error" role="alert">{error}</p>
     {/if}
 
     <footer>
       <button type="button" class="confirm-cancel" on:click={onCancel} disabled={busy}>cancel</button>
-      <button type="button" class="confirm-action" on:click={onConfirm} disabled={busy}>
+      <button type="button" class="confirm-action" on:click={onConfirm} disabled={busy || (requireAck && !acked)}>
         {busy ? 'removing…' : action || `remove ${totalSize}`}
       </button>
     </footer>
@@ -105,6 +115,27 @@
   .confirm-list span {
     color: var(--ink-text-dim);
     font: 11px var(--font-ui);
+  }
+
+  .confirm-risk {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(229, 83, 75, 0.5);
+    border-radius: var(--radius-chip);
+    background: rgba(229, 83, 75, 0.16);
+    color: var(--tier-risk);
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
+  }
+
+  .confirm-risk input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #E5534B;
   }
 
   .confirm-error {

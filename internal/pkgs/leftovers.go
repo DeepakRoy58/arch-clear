@@ -241,7 +241,7 @@ func (s *scanner) scan() {
 			}
 			target := filepath.Join(root.path, entry.Name())
 			if root.label == "cache" {
-				s.addClassified(target, Class{Label: ClassCache, Tier: "safe", Cache: true})
+				s.addClassified(target, Class{Label: "temporary cache", Tier: "safe", Cache: true})
 				continue
 			}
 			fallback := Class{Label: ClassAppData, Tier: "review"}

@@ -6,6 +6,9 @@
 
   export let service
 
+  const CACHE_LABELS = ['cache', 'electron cache', 'gpu cache', 'crash reports', 'logs', 'thumbnails', 'temporary cache', 'app cache', 'browser cache']
+  const isCache = (row) => CACHE_LABELS.includes(row.Label)
+
   const sortOptions = [
     { key: 'name', label: 'name' },
     { key: 'size', label: 'app size' },
@@ -67,20 +70,28 @@
     }
   }
 
-  function toggleSelected(id) {
+  async function toggleSelected(app) {
     const next = new Set(selectedIds)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
+    if (next.has(app.ID)) {
+      next.delete(app.ID)
+      selectedIds = next
+      if (expandedId === app.ID) ticked = new Set()
+      return
+    }
+    next.add(app.ID)
     selectedIds = next
-    expandedId = next.has(id) ? id : ''
-    notice = ''
+    if (expandedId !== app.ID) await openApp(app)
   }
 
-  async function expand(app) {
+  function expand(app) {
     if (expandedId === app.ID) {
       expandedId = ''
       return
     }
+    openApp(app)
+  }
+
+  async function openApp(app) {
     expandedId = app.ID
     detail = detailsById.get(app.ID) || null
     if (!selectedIds.has(app.ID)) {
@@ -147,11 +158,20 @@
 
   function cachesOnly() {
     if (!detail) return
-    ticked = new Set(detail.Rows.filter((row) => row.Label === 'cache' && !row.NoAccess && !row.InUse).map((row) => row.Path))
+    ticked = new Set(detail.Rows.filter((row) => isCache(row) && !row.NoAccess && !row.InUse).map((row) => row.Path))
   }
 
-  $: onlyCaches = tickedRows.length > 0 && tickedRows.every((row) => row.Label === 'cache')
+  $: onlyCaches = tickedRows.length > 0 && tickedRows.every((row) => isCache(row))
   $: pickedPaths = cachePicks.map((pick) => pick.path)
+  $: footerLabel = (() => {
+    if (tickedRows.length) {
+      if (tickedRows.every((row) => isCache(row))) return `${tickedRows.length} caches · ${displaySize(removesSize)}`
+      const appCount = new Set(tickedRows.filter((row) => row.Label === 'application').map((row) => row.Package)).size
+      return `${appCount} app${appCount === 1 ? '' : 's'} · ${displaySize(removesSize)}`
+    }
+    if (cachePicks.length) return `${cachePicks.length} caches · ${displaySize(pickedSize)}`
+    return ''
+  })()
   $: pickedSize = cachePicks.reduce((sum, pick) => sum + pick.size, 0)
   $: cacheTotal = cacheSizes ? Object.values(cacheSizes).reduce((sum, size) => sum + size, 0) : 0
 
@@ -323,8 +343,8 @@
   {:else}
     <div class="app-list">
       {#each sortedApps as app (app.ID)}
-        <article class="app-entry" class:selected={selectedIds.has(app.ID)} data-app-row={app.ID}>
-          <div class="app-row">
+        <article class="app-entry" class:selected={selectedIds.has(app.ID)} class:open={expandedId === app.ID} data-app-row={app.ID} data-testid="app" data-open={expandedId === app.ID ? '' : undefined}>
+          <div class="app-row" data-testid="app-head">
             <button
               type="button"
               class="app-main"
@@ -344,58 +364,33 @@
                 <span>{[app.Version, app.Size ? displaySize(app.Size) : ''].filter(Boolean).join(' · ') || app.Source}</span>
               </span>
             </button>
-            {#if cacheSizes === null}
-              <span class="cache-pill busy" title="computing cache size"><span class="spinner" aria-hidden="true"></span></span>
-            {:else if (cacheSizes[app.ID] || 0) > 1048576}
-              <button type="button" class="cache-pill" title="tick only the cache rows of this app" on:click={() => tickAppCache(app)}>cache {displaySize(cacheSizes[app.ID])}</button>
+            {#if expandedId === app.ID}
+              <span class="head-summary" data-testid="head-summary">removes {displaySize(removesSize)}{moreSize > 0 ? ` · ${displaySize(moreSize)} more to review` : ''}</span>
+              <button type="button" class="head-caret" aria-label="collapse" on:click|stopPropagation={() => (expandedId = '')}>⌃</button>
             {/if}
             <input
               type="checkbox"
               class="app-checkbox"
+              data-testid="app-checkbox"
               aria-label={`Select ${app.Name}`}
               checked={selectedIds.has(app.ID)}
-              on:change={() => toggleSelected(app.ID)}
+              on:change={() => toggleSelected(app)}
             />
           </div>
 
           {#if expandedId === app.ID}
-            <div class="app-expanded" data-app-expanded>
+            <div class="app-expanded" data-app-expanded data-testid="app-body">
               {#if detailLoading}
                 <p class="expanded-state">reading application files…</p>
               {:else if detail}
-                <header class="expanded-header">
-                  <span class="expanded-icon" aria-hidden="true">
-                    {#if app.Icon && app.Icon.startsWith('data:')}
-                      <img src={app.Icon} alt="" />
-                    {:else}
-                      <Icon name="icon-neutral" size={22} />
-                    {/if}
-                  </span>
-                  <span class="expanded-copy">
-                    <strong>{detail.Name}</strong>
-                    {#if headerParts.length}<span>{headerParts.join(' · ')}</span>{/if}
-                  </span>
-                  <span class="expanded-removes">
-                    removes {displaySize(removesSize)}{moreSize > 0 ? ` · ${displaySize(moreSize)} more to review` : ''}
-                  </span>
-                  <button type="button" class="caches-only" on:click={cachesOnly}>caches only</button>
-                  <button type="button" class="expanded-caret" aria-label="collapse" on:click={() => (expandedId = '')}>⌃</button>
-                  <input
-                    type="checkbox"
-                    class="expanded-checkbox"
-                    aria-label={`Select removable rows for ${detail.Name}`}
-                    checked={headerState() === 'on'}
-                    indeterminate={headerState() === 'mixed'}
-                    on:change={toggleHeader}
-                  />
-                </header>
-
                 <div class="leftover-scroll">
                   <p class="row-caption">ready to remove</p>
                   {#each detail.Rows.filter((row) => row.Tier !== 'speculative') as row (row.Path)}
-                    <label class="leftover-row" data-leftover-row={row.Path}>
+                    <label class="leftover-row" data-leftover-row={row.Path} data-testid="file-row">
                       <input
                         type="checkbox"
+                        class="file-checkbox"
+                        data-testid="file-checkbox"
                         checked={ticked.has(row.Path)}
                         disabled={row.NoAccess || Boolean(row.InUse)}
                         title={row.NoAccess ? 'no access' : row.InUse ? `in use by ${row.InUse}` : undefined}
@@ -445,7 +440,7 @@
         </span>
       {/each}
     </span>
-    <span class="apps-count">{selectedIds.size} apps · {displaySize(selectedSize)}</span>
+    <span class="apps-count">{footerLabel}</span>
     {#if notice}
       <span class="apps-notice" role="status">{notice}</span>
     {/if}
@@ -453,12 +448,12 @@
       <span class="cache-count">{cachePicks.length} caches · {displaySize(pickedSize)}</span>
     {/if}
     {#if expandedId && detail}
-      <label class="also-data">
-        <input type="checkbox" on:change={tickDataRows} />
-        also remove data
-      </label>
+      <button type="button" class="text-action" on:click={tickDataRows}>also remove data</button>
+      <span class="dot" aria-hidden="true">·</span>
+      <button type="button" class="text-action" on:click={cachesOnly}>only caches</button>
+      <span class="dot" aria-hidden="true">·</span>
     {/if}
-    <button type="button" class="clear-selection" on:click={clearSelection} disabled={!selectedIds.size && !cachePicks.length} title={selectedIds.size || cachePicks.length ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
+    <button type="button" class="text-action" on:click={clearSelection} disabled={!selectedIds.size && !cachePicks.length} title={selectedIds.size || cachePicks.length ? 'clear the selection' : 'nothing is selected'}>clear selection</button>
     {#if expandedId && tickedRows.length}
       <button type="button" class="remove-pill" on:click={requestRemoval} title="review the ticked rows">{onlyCaches ? `clean up · ${displaySize(removesSize)}` : `remove ${tickedRows.length}`}</button>
     {:else if cachePicks.length}
@@ -579,7 +574,8 @@
   .app-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0;
+    padding-bottom: 96px;
   }
 
   .app-entry {
@@ -596,11 +592,35 @@
 
   .app-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: 16px;
-    min-height: 70px;
-    padding: 0 20px;
+    height: 70px;
+    padding: 0 32px;
+    border-radius: 12px;
+  }
+
+  .app-row:hover {
+    background: rgba(255, 255, 255, 0.045);
+  }
+
+  .head-summary {
+    color: var(--ink-text-dim);
+    font: 13px var(--font-num);
+    white-space: nowrap;
+  }
+
+  .head-caret {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-text-dim);
+    cursor: pointer;
+    font: 14px var(--font-ui);
   }
 
   .app-main {
@@ -608,7 +628,7 @@
     grid-template-columns: 40px minmax(0, 1fr);
     align-items: center;
     gap: 16px;
-    min-height: 70px;
+    height: 70px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -657,30 +677,9 @@
   .app-copy span {
     overflow: hidden;
     color: var(--ink-text-dim);
-    font: 11px var(--font-num);
+    font: 13px var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .cache-pill {
-    flex: 0 0 auto;
-    min-width: 74px;
-    height: 28px;
-    padding: 0 10px;
-    border: 1px solid rgba(227, 145, 127, 0.3);
-    border-radius: 10px;
-    background: transparent;
-    color: var(--screen-accent);
-    font: 11px var(--font-num);
-    text-transform: lowercase;
-    white-space: nowrap;
-  }
-
-  .cache-pill.busy {
-    display: inline-grid;
-    place-items: center;
-    border-color: var(--ink-hairline);
-    color: var(--ink-text-faint);
   }
 
   .select-caches {
@@ -905,20 +904,23 @@
     font: 11px var(--font-ui);
   }
 
-  .also-data {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
+  .text-action {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--screen-accent);
     cursor: pointer;
+    font: 11px var(--font-ui);
+    text-transform: lowercase;
   }
 
-  .also-data input {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--screen-accent);
+  .text-action:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .dot {
+    color: var(--ink-text-faint);
   }
 
   .apps-footer {
@@ -926,14 +928,12 @@
     bottom: 0;
     display: flex;
     align-items: center;
-    gap: 16px;
-    min-height: 64px;
-    margin-top: 12px;
-    padding: 12px 20px;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 16px;
-    background: rgba(20, 12, 13, 0.92);
-    backdrop-filter: blur(18px);
+    gap: 10px;
+    height: 88px;
+    margin-top: -88px;
+    padding: 0 32px;
+    border: 0;
+    background: linear-gradient(180deg, rgba(8, 9, 10, 0), rgba(8, 9, 10, 0.92) 45%);
   }
 
   .mini-icons {
@@ -991,8 +991,10 @@
   }
 
   .remove-pill {
-    min-width: 96px;
-    padding: 9px 18px;
+    min-width: 250px;
+    height: 52px;
+    margin-left: auto;
+    padding: 0 20px;
     border: 0;
     background: var(--pill-white);
     color: var(--pill-text);
