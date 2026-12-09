@@ -291,7 +291,6 @@
     padding: 0 32px 24px;
     font-family: var(--font-ui);
   }
-
   .settings-side {
     display: flex;
     flex-direction: column;
@@ -300,7 +299,6 @@
     padding-right: 16px;
     overflow-y: auto;
   }
-
   .settings-search {
     display: flex;
     align-items: center;
@@ -312,7 +310,6 @@
     background: var(--ink-card);
     color: var(--ink-text-dim);
   }
-
   .settings-search svg {
     width: 16px;
     height: 16px;
@@ -322,7 +319,6 @@
     stroke-linecap: round;
     stroke-width: 1.7;
   }
-
   .settings-search input {
     width: 100%;
     border: 0;
@@ -331,17 +327,14 @@
     color: var(--ink-text);
     font: 13px var(--font-ui);
   }
-
   .settings-search input::placeholder {
     color: var(--ink-text-faint);
   }
-
   .settings-categories {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
-
   .settings-categories button {
     display: flex;
     align-items: center;
@@ -357,12 +350,10 @@
     text-align: left;
     text-transform: lowercase;
   }
-
   .settings-categories button.active {
     background: var(--accent-soft);
     color: var(--ink-text);
   }
-
   .settings-main {
     display: flex;
     flex-direction: column;
@@ -371,7 +362,6 @@
     padding-right: 16px;
     overflow-y: auto;
   }
-
   .settings-card {
     display: flex;
     flex-direction: column;
@@ -380,14 +370,12 @@
     border-radius: 16px;
     background: rgba(255, 255, 255, 0.045);
   }
-
   .card-heading {
     display: flex;
     align-items: flex-start;
     gap: 12px;
     margin-bottom: 16px;
   }
-
   .card-icon {
     display: grid;
     place-items: center;
@@ -396,24 +384,20 @@
     height: 20px;
     color: var(--screen-accent);
   }
-
   .card-icon.danger {
     color: var(--tier-risk);
   }
-
   .card-heading h2 {
     margin: 0 0 2px;
     font-size: 15px;
     font-weight: 600;
     text-transform: lowercase;
   }
-
   .card-heading p {
     margin: 0;
     color: var(--ink-text-dim);
     font-size: 13px;
   }
-
   .setting-row {
     display: flex;
     align-items: center;
@@ -421,24 +405,20 @@
     min-height: 64px;
     border-top: 1px solid var(--ink-hairline);
   }
-
   .setting-copy {
     display: grid;
     gap: 3px;
     min-width: 0;
   }
-
   .setting-copy strong {
     font-size: 14px;
     font-weight: 500;
     text-transform: lowercase;
   }
-
   .setting-copy span {
     color: var(--ink-text-dim);
     font-size: 12px;
   }
-
   .setting-control {
     display: flex;
     align-items: center;
@@ -447,50 +427,6 @@
     min-width: 0;
     margin-left: auto;
   }
-
-  .segmented {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    height: 30px;
-    padding: 3px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.06);
-  }
-
-  .segmented-thumb {
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    left: 3px;
-    width: calc((100% - 6px) / var(--count));
-    border-radius: 8px;
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--ink-hairline);
-    transform: translateX(calc(var(--index) * 100%));
-    transition: transform 200ms var(--easing);
-  }
-
-  .segmented button {
-    position: relative;
-    z-index: 1;
-    flex: 1 1 0;
-    min-width: 58px;
-    height: 24px;
-    padding: 0 10px;
-    border: 0;
-    background: transparent;
-    color: var(--ink-text-dim);
-    cursor: pointer;
-    font: 12px var(--font-ui);
-    text-align: center;
-    text-transform: lowercase;
-  }
-
-  .segmented button[aria-selected='true'] {
-    color: var(--ink-text);
-  }
-
   .quiet-button,
   .danger-button {
     display: inline-flex;
@@ -504,23 +440,19 @@
     font: 12px var(--font-ui);
     text-transform: lowercase;
   }
-
   .quiet-button {
     background: rgba(255, 255, 255, 0.075);
     color: var(--ink-text);
   }
-
   .danger-button {
     background: rgba(229, 83, 75, 0.18);
     color: var(--tier-risk);
   }
-
   .quiet-button:disabled,
   .danger-button:disabled {
     cursor: default;
     opacity: 0.6;
   }
-
   .status-chip {
     display: inline-flex;
     align-items: center;
@@ -534,21 +466,17 @@
     text-transform: lowercase;
     white-space: nowrap;
   }
-
   .status-chip.ok {
     color: var(--ok);
   }
-
   .status-chip.bad {
     color: var(--tier-risk);
   }
-
   .result-chip {
     color: var(--ok);
     font: 11px var(--font-ui);
     text-transform: lowercase;
   }
-
   .path-value {
     overflow: hidden;
     max-width: 300px;
@@ -557,17 +485,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .value-text {
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
-
   .value-text.mono {
     font-family: var(--font-num);
     font-size: 11px;
   }
-
   .spinner {
     width: 12px;
     height: 12px;
@@ -578,14 +503,12 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+  to { transform: rotate(360deg); }
   }
-
   .danger-card {
     border-color: rgba(229, 83, 75, 0.24);
     background: rgba(229, 83, 75, 0.08);
   }
-
   .settings-state {
     padding: 20px;
     border: 1px solid var(--ink-hairline);

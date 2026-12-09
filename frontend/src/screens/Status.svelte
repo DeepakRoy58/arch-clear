@@ -316,14 +316,12 @@
     gap: 12px;
     min-height: 100%;
   }
-
   .status-grid {
     display: grid;
     flex: 0 0 auto;
     grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
-
   .status-card,
   .process-panel {
     overflow: hidden;
@@ -331,7 +329,6 @@
     border-radius: var(--radius-card);
     background: var(--ink-card);
   }
-
   .status-card {
     display: grid;
     grid-template-rows: auto auto 24px auto;
@@ -339,18 +336,15 @@
     min-height: 132px;
     padding: 16px 16px 12px;
   }
-
   .status-card-heading,
   .status-value {
     display: flex;
     align-items: center;
   }
-
   .status-card-heading {
     gap: 8px;
     min-width: 0;
   }
-
   .status-card-heading h2,
   .process-heading h2 {
     margin: 0;
@@ -358,7 +352,6 @@
     font: 11px var(--font-ui);
     text-transform: lowercase;
   }
-
   .status-indicator {
     display: inline-flex;
     flex: 0 0 auto;
@@ -366,14 +359,6 @@
     justify-content: center;
     color: var(--screen-accent);
   }
-
-  .process-dot {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    color: var(--screen-accent);
-  }
-
   .status-meta {
     overflow: hidden;
     margin-left: auto;
@@ -385,31 +370,26 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .status-value {
     align-items: baseline;
     gap: 4px;
     min-height: 40px;
   }
-
   .status-value strong {
     color: var(--ink-text);
     font-size: 25px;
     font-weight: 500;
     letter-spacing: -0.04em;
   }
-
   .status-value span {
     align-self: baseline;
     color: var(--ink-text-dim);
     font: 14px var(--font-ui);
   }
-
   .status-sparkline {
     width: 100%;
     height: 24px;
   }
-
   .status-state,
   .status-refresh-error {
     padding: 16px;
@@ -418,11 +398,9 @@
     color: var(--ink-text-dim);
     font: 11px var(--font-ui);
   }
-
   .status-refresh-error {
     margin: 0;
   }
-
   .status-card p {
     overflow: hidden;
     margin: 4px 0 0;
@@ -431,14 +409,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .process-panel {
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
     padding: 0 12px 8px;
   }
-
   .process-heading {
     display: flex;
     align-items: center;
@@ -446,36 +422,30 @@
     min-height: 40px;
     border-bottom: 1px solid var(--ink-hairline);
   }
-
   .process-heading > div {
     display: flex;
     align-items: baseline;
     gap: 10px;
   }
-
   .process-heading > div span,
   .process-snapshot {
     color: var(--ink-text-faint);
     font: 10px var(--font-ui);
   }
-
   .process-snapshot {
     color: var(--screen-accent);
   }
-
   .process-scroll {
     max-height: calc(100vh - 420px);
     padding-right: 16px;
     overflow-y: auto;
   }
-
   .process-panel table,
   .process-panel thead,
   .process-panel tbody {
     display: block;
     width: 100%;
   }
-
   .process-panel thead tr,
   .process-panel tbody tr {
     display: grid;
@@ -483,7 +453,6 @@
     align-items: center;
     height: 34px;
   }
-
   .process-panel th,
   .process-panel td {
     display: flex;
@@ -494,23 +463,19 @@
     font: 11px var(--font-num);
     white-space: nowrap;
   }
-
   .process-panel thead th {
     color: var(--ink-text-dim);
     font: 400 11px var(--font-ui);
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-
   .process-panel thead th:first-child {
     text-align: left;
   }
-
   .process-panel th:not(:first-child),
   .process-panel td:not(:first-child) {
     justify-content: flex-end;
   }
-
   .process-panel thead th button {
     padding: 0;
     border: 0;
@@ -521,12 +486,10 @@
     letter-spacing: inherit;
     text-transform: inherit;
   }
-
   .process-panel tbody tr:hover {
     background: rgba(255, 255, 255, 0.04);
     border-radius: 8px;
   }
-
   .process-name {
     display: flex;
     line-height: normal;
@@ -537,18 +500,15 @@
     font: 600 13px var(--font-ui) !important;
     text-overflow: ellipsis;
   }
-
   .process-name strong {
     overflow: hidden;
     font-weight: 600;
     text-overflow: ellipsis;
   }
-
   .process-count {
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
   }
-
   .process-icon {
     display: grid;
     place-items: center;
@@ -560,13 +520,11 @@
     background: var(--ink-card);
     color: var(--screen-accent);
   }
-
   .process-icon img {
     width: 16px;
     height: 16px;
     object-fit: contain;
   }
-
   .heavy-tick {
     position: absolute;
     left: 0;
@@ -574,31 +532,25 @@
     height: 22px;
     border-radius: 2px;
   }
-
   .heavy-tick.red {
     background: #E5534B;
   }
-
   .heavy-tick.amber {
     background: #D9A441;
   }
-
   .flame {
     display: inline-flex;
     color: #E5534B;
   }
-
   .process-mem {
     padding-right: 10px;
   }
-
   .process-cpu {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
   }
-
   .cpu-bar {
     display: inline-block;
     width: 36px;
@@ -606,31 +558,25 @@
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.08);
   }
-
   .cpu-bar > span {
     display: block;
     height: 100%;
     border-radius: 2px;
     background: var(--screen-accent);
   }
-
   .cpu-bar > span.hot {
     background: #E5534B;
   }
-
   .process-cpu > span.hot {
     color: #E5534B;
   }
-
   .process-pid {
     color: var(--ink-text-dim);
   }
-
   .process-menu-cell {
     position: relative;
     width: 40px;
   }
-
   .row-menu-button {
     display: grid;
     place-items: center;
@@ -643,18 +589,15 @@
     color: var(--ink-text-dim);
     cursor: pointer;
   }
-
   .row-menu-button:hover {
     background: rgba(255, 255, 255, 0.08);
     color: var(--ink-text);
   }
-
   .row-menu-button svg {
     width: 16px;
     height: 16px;
     fill: currentColor;
   }
-
   .row-menu {
     position: absolute;
     right: 0;
@@ -666,7 +609,6 @@
     border-radius: 10px;
     background: #1e1f22;
   }
-
   .row-menu button {
     display: block;
     width: 100%;
@@ -681,12 +623,10 @@
     text-align: left;
     text-transform: lowercase;
   }
-
   .row-menu button:hover {
     background: rgba(255, 255, 255, 0.07);
     color: var(--ink-text);
   }
-
   .process-notice {
     position: absolute;
     right: 16px;
@@ -695,7 +635,6 @@
     color: var(--ink-text-dim);
     font: 11px var(--font-ui);
   }
-
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -705,13 +644,11 @@
   }
 
   @media (max-width: 1000px) {
-    .status-card {
+  .status-card {
       padding-right: 12px;
       padding-left: 12px;
     }
-
-    .process-panel thead th:first-child,
-    .process-panel tbody th {
+  .process-panel thead th:first-child {
       width: 32%;
     }
   }

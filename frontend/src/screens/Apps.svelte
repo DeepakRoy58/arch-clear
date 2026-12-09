@@ -58,6 +58,13 @@
   $: tickedRows = detail ? detail.Rows.filter((row) => ticked.has(row.Path)) : []
   $: removesSize = tickedRows.reduce((total, row) => total + row.Size, 0)
   $: moreSize = detail ? detail.Rows.filter((row) => !ticked.has(row.Path)).reduce((total, row) => total + row.Size, 0) : 0
+  $: rowGroups = detail
+    ? [
+        { key: 'ready', title: 'ready to remove', rows: detail.Rows.filter((row) => rowSection(row) === 'ready') },
+        { key: 'review', title: 'more to review', rows: detail.Rows.filter((row) => rowSection(row) === 'review') },
+        { key: 'developer', title: 'related developer data', rows: detail.Rows.filter((row) => rowSection(row) === 'developer') }
+      ]
+    : []
   $: headerParts = detail
     ? [detail.Version, detail.Size > 0 ? displaySize(detail.Size) : '', activeLabel(detail.Active)].filter(Boolean)
     : []
@@ -200,6 +207,13 @@
   function middleEllipsis(path, max = 64) {
     if (path.length <= max) return path
     return `${path.slice(0, 28)}…${path.slice(-32)}`
+  }
+
+  function rowSection(row) {
+    if (row.Tier === 'speculative') return 'review'
+    if (row.Label === 'settings' || row.Label === 'sign in data') return 'developer'
+    if (row.Tier === 'review') return 'review'
+    return 'ready'
   }
 
   function rowSize(row) {
@@ -395,34 +409,28 @@
                 <p class="expanded-state">reading application files…</p>
               {:else if detail}
                 <div class="leftover-scroll">
-                  <p class="row-caption">ready to remove</p>
-                  {#each detail.Rows.filter((row) => row.Tier !== 'speculative') as row (row.Path)}
-                    <label class="leftover-row" data-leftover-row={row.Path} data-testid="file-row">
-                      <input
-                        type="checkbox"
-                        class="file-checkbox"
-                        data-testid="file-checkbox"
-                        checked={ticked.has(row.Path)}
-                        disabled={row.NoAccess || Boolean(row.InUse)}
-                        title={row.NoAccess ? 'no access' : row.InUse ? `in use by ${row.InUse}` : undefined}
-                        on:change={() => toggleTick(row.Path)}
-                      />
-                      <span class="leftover-label">{row.Label}</span>
-                      <code class="leftover-path" title={row.Path}>{middleEllipsis(shortPath(row.Path))}</code>
-                      <span class="leftover-size">{rowSize(row)}</span>
-                    </label>
+                  {#each rowGroups as group (group.key)}
+                    {#if group.rows.length}
+                      <p class="row-caption">{group.title}</p>
+                      {#each group.rows as row (row.Path)}
+                        <label class="leftover-row" data-leftover-row={row.Path} data-testid="file-row">
+                          <input
+                            type="checkbox"
+                            class="file-checkbox"
+                            data-testid="file-checkbox"
+                            checked={ticked.has(row.Path)}
+                            disabled={row.NoAccess || Boolean(row.InUse)}
+                            title={row.NoAccess ? 'no access' : row.InUse ? `in use by ${row.InUse}, close it first` : row.Label === 'sign in data' ? 'signs you out' : undefined}
+                            on:change={() => toggleTick(row.Path)}
+                          />
+                          <span class="leftover-label">{row.Label}</span>
+                          {#if row.Label === 'sign in data'}<span class="signs-out">signs you out</span>{/if}
+                          <code class="leftover-path" title={row.Path}>{middleEllipsis(shortPath(row.Path))}</code>
+                          <span class="leftover-size">{rowSize(row)}</span>
+                        </label>
+                      {/each}
+                    {/if}
                   {/each}
-                  {#if detail.Rows.some((row) => row.Tier === 'speculative')}
-                    <p class="row-caption">more to review</p>
-                    {#each detail.Rows.filter((row) => row.Tier === 'speculative') as row (row.Path)}
-                      <label class="leftover-row" data-leftover-row={row.Path}>
-                        <input type="checkbox" checked={ticked.has(row.Path)} on:change={() => toggleTick(row.Path)} />
-                        <span class="leftover-label">{row.Label}</span>
-                        <code class="leftover-path" title={row.Path}>{middleEllipsis(shortPath(row.Path))}</code>
-                        <span class="leftover-size">{rowSize(row)}</span>
-                      </label>
-                    {/each}
-                  {/if}
                 </div>
 
                 <p class="expanded-note">permanent: files are removed, not trashed</p>
@@ -488,7 +496,6 @@
     padding: 0 32px 96px;
     font-family: var(--font-ui);
   }
-
   .apps-toolbar {
     display: flex;
     align-items: center;
@@ -496,13 +503,11 @@
     gap: 20px;
     min-height: 44px;
   }
-
   .sort-labels {
     display: flex;
     align-items: center;
     gap: 20px;
   }
-
   .sort-labels button {
     padding: 0;
     border: 0;
@@ -512,16 +517,13 @@
     font: 13px var(--font-ui);
     text-transform: lowercase;
   }
-
   .sort-labels button.active {
     color: var(--ink-text);
   }
-
   .sort-labels button:focus-visible {
     outline: 2px solid var(--screen-accent);
     outline-offset: 4px;
   }
-
   .search-field {
     display: flex;
     align-items: center;
@@ -533,7 +535,6 @@
     background: var(--ink-card);
     color: var(--ink-text-dim);
   }
-
   .search-field svg {
     width: 14px;
     height: 14px;
@@ -543,7 +544,6 @@
     stroke-linecap: round;
     stroke-width: 1.7;
   }
-
   .search-field input {
     width: 100%;
     padding: 9px 0;
@@ -553,11 +553,9 @@
     color: var(--ink-text);
     font: 13px var(--font-ui);
   }
-
   .search-field input::placeholder {
     color: var(--ink-text-faint);
   }
-
   .apps-summary {
     display: flex;
     align-items: center;
@@ -566,32 +564,27 @@
     color: var(--ink-text-dim);
     font: 11px var(--font-num);
   }
-
   .apps-summary strong {
     color: var(--ink-text);
     font: 500 12px var(--font-ui);
     text-transform: lowercase;
   }
-
   .app-list {
     display: flex;
     flex-direction: column;
     gap: 0;
     padding-bottom: 120px;
   }
-
   .app-entry {
     overflow: hidden;
     border: 1px solid transparent;
     border-radius: var(--radius-card);
     transition: background var(--motion-hover) var(--easing), border-color var(--motion-hover) var(--easing);
   }
-
   .app-entry.selected {
     border-color: var(--ink-hairline);
     background: var(--ink-card-raised);
   }
-
   .app-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -601,17 +594,14 @@
     padding: 0 32px;
     border-radius: 12px;
   }
-
   .app-row:hover {
     background: rgba(255, 255, 255, 0.045);
   }
-
   .head-summary {
     color: var(--ink-text-dim);
     font: 13px var(--font-num);
     white-space: nowrap;
   }
-
   .head-caret {
     display: grid;
     place-items: center;
@@ -624,7 +614,6 @@
     cursor: pointer;
     font: 14px var(--font-ui);
   }
-
   .app-main {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
@@ -638,12 +627,10 @@
     cursor: pointer;
     text-align: left;
   }
-
   .app-main:focus-visible {
     outline: 2px solid var(--screen-accent);
     outline-offset: -2px;
   }
-
   .app-icon {
     display: grid;
     place-items: center;
@@ -655,19 +642,16 @@
     background: var(--ink-card);
     color: var(--screen-accent);
   }
-
   .app-icon img {
     width: 32px;
     height: 32px;
     object-fit: contain;
   }
-
   .app-copy {
     display: grid;
     gap: 4px;
     min-width: 0;
   }
-
   .app-copy strong {
     overflow: hidden;
     color: var(--ink-text);
@@ -675,13 +659,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .app-copy .app-meta {
     display: flex;
     align-items: center;
     gap: 6px;
   }
-
   .source-chip {
     padding: 1px 6px;
     border: 1px solid var(--ink-hairline);
@@ -690,7 +672,6 @@
     font: 9px var(--font-ui);
     text-transform: lowercase;
   }
-
   .app-copy span {
     overflow: hidden;
     color: var(--ink-text-dim);
@@ -698,7 +679,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .select-caches {
     margin-left: auto;
     height: 26px;
@@ -711,16 +691,9 @@
     font: 11px var(--font-ui);
     text-transform: lowercase;
   }
-
   .select-caches:hover {
     background: rgba(227, 145, 127, 0.12);
   }
-
-  .cache-count {
-    color: var(--ink-text-dim);
-    font: 11px var(--font-num);
-  }
-
   .spinner {
     width: 10px;
     height: 10px;
@@ -731,9 +704,8 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+  to { transform: rotate(360deg); }
   }
-
   .app-checkbox {
     width: 20px;
     height: 20px;
@@ -745,16 +717,13 @@
     cursor: pointer;
     transition: border-color 120ms var(--easing), background 120ms var(--easing);
   }
-
   .app-checkbox:hover {
     border-color: rgba(242, 240, 235, 0.6);
   }
-
   .app-checkbox:checked {
     border-color: var(--screen-accent);
     background: var(--screen-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230D0D0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / 12px no-repeat;
   }
-
   .app-expanded {
     margin: 0 12px 12px;
     padding: 16px 24px;
@@ -764,126 +733,28 @@
   }
 
   @keyframes expand {
-    from {
+  from {
       opacity: 0;
       transform: translateY(-4px);
     }
   }
-
   .expanded-state {
     margin: 0;
     color: var(--ink-text-dim);
     font: 12px var(--font-ui);
   }
-
-  .expanded-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-  }
-
-  .expanded-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    overflow: hidden;
-    border: 1px solid var(--ink-hairline);
-    border-radius: 10px;
-    background: var(--ink-card);
-    color: var(--screen-accent);
-  }
-
-  .expanded-icon img {
-    width: 32px;
-    height: 32px;
-    object-fit: contain;
-  }
-
-  .expanded-copy {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .expanded-copy strong {
-    color: var(--ink-text);
-    font: 600 15px var(--font-ui);
-  }
-
-  .expanded-copy span {
-    overflow: hidden;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-num);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .expanded-removes {
-    margin-left: auto;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-num);
-    white-space: nowrap;
-  }
-
-  .caches-only {
-    height: 26px;
-    padding: 0 10px;
-    border: 1px solid rgba(227, 145, 127, 0.35);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--screen-accent);
-    cursor: pointer;
-    font: 11px var(--font-ui);
-    text-transform: lowercase;
-  }
-
-  .caches-only:hover {
-    background: rgba(227, 145, 127, 0.12);
-  }
-
-  .expanded-caret {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--ink-text-dim);
-    cursor: pointer;
-    font: 14px var(--font-ui);
-  }
-
-  .expanded-caret:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--ink-text);
-  }
-
-  .expanded-checkbox {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    accent-color: var(--screen-accent);
-    cursor: pointer;
-  }
-
   .leftover-scroll {
     max-height: 432px;
     margin-top: 12px;
     padding-right: 16px;
     overflow-y: auto;
   }
-
   .row-caption {
     margin: 8px 0 4px;
     color: var(--ink-text);
     font: 600 14px var(--font-ui);
     text-transform: lowercase;
   }
-
   .leftover-row {
     display: grid;
     grid-template-columns: 16px 160px minmax(0, 1fr) 96px;
@@ -893,7 +764,6 @@
     border-top: 1px solid var(--ink-hairline);
     cursor: pointer;
   }
-
   .leftover-row input {
     width: 16px;
     height: 16px;
@@ -901,18 +771,15 @@
     accent-color: var(--screen-accent);
     cursor: pointer;
   }
-
   .leftover-row input:disabled {
     cursor: not-allowed;
     opacity: 0.5;
   }
-
   .leftover-label {
     color: var(--ink-text);
     font: 600 13px var(--font-ui);
     text-transform: lowercase;
   }
-
   .leftover-path {
     overflow: hidden;
     color: var(--ink-text-dim);
@@ -920,38 +787,21 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
+  .signs-out {
+    flex: 0 0 auto;
+    color: var(--tier-risk);
+    font: 9px var(--font-ui);
+  }
   .leftover-size {
     color: var(--ink-text);
     font: 11px var(--font-num);
     text-align: right;
   }
-
   .expanded-note {
     margin: 12px 0 0;
     color: var(--ink-text-faint);
     font: 11px var(--font-ui);
   }
-
-  .text-action {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--screen-accent);
-    cursor: pointer;
-    font: 11px var(--font-ui);
-    text-transform: lowercase;
-  }
-
-  .text-action:disabled {
-    cursor: default;
-    opacity: 0.5;
-  }
-
-  .dot {
-    color: var(--ink-text-faint);
-  }
-
   .apps-footer {
     position: fixed;
     left: 50%;
@@ -973,7 +823,6 @@
     overflow: hidden;
     white-space: nowrap;
   }
-
   .footer-chip {
     flex: 0 0 auto;
     height: 32px;
@@ -986,16 +835,13 @@
     font: 13px var(--font-ui);
     text-transform: lowercase;
   }
-
   .footer-chip:hover {
     background: rgba(255, 255, 255, 0.06);
   }
-
   .mini-icons {
     display: flex;
     align-items: center;
   }
-
   .mini-app-icon {
     display: grid;
     place-items: center;
@@ -1008,43 +854,28 @@
     background: var(--ink-card);
     color: var(--screen-accent);
   }
-
   .mini-app-icon:first-child {
     margin-left: 0;
   }
-
   .mini-app-icon img {
     width: 18px;
     height: 18px;
     object-fit: contain;
   }
-
   .apps-count {
     color: var(--ink-text);
     font: 11px var(--font-num);
   }
-
   .apps-notice {
     color: var(--screen-accent);
     font: 11px var(--font-ui);
     text-transform: lowercase;
   }
-
-  .clear-selection,
   .remove-pill {
     border-radius: var(--radius-pill);
     cursor: pointer;
     text-transform: lowercase;
   }
-
-  .clear-selection {
-    padding: 8px 12px;
-    border: 1px solid var(--ink-hairline);
-    background: transparent;
-    color: var(--ink-text-dim);
-    font: 11px var(--font-ui);
-  }
-
   .remove-pill {
     flex: 0 0 auto;
     min-width: 112px;
@@ -1055,13 +886,10 @@
     color: var(--pill-text);
     font: 600 12px var(--font-ui);
   }
-
-  .clear-selection:disabled,
   .remove-pill:disabled {
     cursor: default;
     opacity: 0.45;
   }
-
   .apps-state {
     padding: 20px;
     border: 1px solid var(--ink-hairline);
