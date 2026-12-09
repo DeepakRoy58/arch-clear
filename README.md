@@ -134,7 +134,8 @@ ARCH_CLEAR_DEMO=1 ./arch-clear-x86_64.AppImage
 or in a sandbox:
 
 ```
-./scripts/sandbox.sh
+mkdir -p /tmp/arch-clear-sandbox
+touch /tmp/arch-clear-sandbox/.arch-clear-sandbox
 ARCH_CLEAR_HOME=/tmp/arch-clear-sandbox ./arch-clear-x86_64.AppImage
 ```
 
