@@ -75,6 +75,7 @@ download() {
     [[ -s "$dir/arch-clear-x86_64.AppImage" ]] || die "the downloaded appimage is empty"
     (cd "$dir" && sha256sum -c arch-clear-x86_64.AppImage.sha256 >/dev/null 2>&1) \
         || die "checksum mismatch, nothing was installed"
+    chmod +x "$dir/arch-clear-x86_64.AppImage"
 }
 
 install_files() {
