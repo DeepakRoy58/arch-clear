@@ -5,5 +5,5 @@ Comment=a light and fast cleaner and uninstaller for arch linux
 Exec=arch-clear
 Icon=arch-clear
 StartupWMClass=arch-clear
-Categories=System;
+Categories=Utility;
 Keywords=cleaner;uninstaller;archlinux;disk;pacman

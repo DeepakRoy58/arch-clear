@@ -81,7 +81,7 @@ Comment=cleaner and uninstaller for arch linux
 Exec=%s
 Icon=%s
 Terminal=false
-Categories=System;Utility;
+Categories=Utility;
 `, executable, icon)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("create applications directory: %w", err)
