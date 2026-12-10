@@ -41,7 +41,10 @@ install -m 0644 packaging/arch-clear.desktop "$APPDIR/arch-clear.desktop"
 install -m 0644 packaging/arch-clear.desktop "$APPDIR/usr/share/applications/arch-clear.desktop"
 install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/arch-clear.png"
 install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/.DirIcon"
-install -m 0644 packaging/icons/arch-clear-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/arch-clear.png"
+for size in 16 24 32 48 64 128 256 512; do
+    install -d "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps"
+    install -m 0644 "packaging/icons/arch-clear-${size}.png" "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/arch-clear.png"
+done
 
 cat >"$APPDIR/AppRun" <<'APPEOF'
 #!/usr/bin/env sh
