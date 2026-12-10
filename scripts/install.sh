@@ -123,7 +123,7 @@ Exec=$target
 Icon=arch-clear
 StartupWMClass=arch-clear
 Terminal=false
-Categories=System;Utility;
+Categories=Utility;
 EOF
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
