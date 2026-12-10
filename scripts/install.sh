@@ -105,12 +105,13 @@ install_desktop() {
     local extract="$dir/extract"
     mkdir -p "$extract"
     (cd "$extract" && "$dir/arch-clear-x86_64.AppImage" --appimage-extract 'usr/share/icons/*' >/dev/null 2>&1) || true
-    local icon
-    icon="$(find "$extract" -name 'arch-clear.png' -type f | head -1 || true)"
-    if [[ -n "$icon" ]]; then
-        local icon_dir="$data_dir/icons/hicolor/256x256/apps"
-        mkdir -p "$icon_dir"
-        install -m 0644 "$icon" "$icon_dir/arch-clear.png"
+    local icon_root="$extract/squashfs-root/usr/share/icons"
+    if [[ -d "$icon_root" ]]; then
+        local icon
+        while IFS= read -r -d '' icon; do
+            local relative="${icon#"$icon_root/"}"
+            install -Dm 0644 "$icon" "$data_dir/icons/$relative"
+        done < <(find "$icon_root" -type f -print0)
     fi
     local apps_dir="$data_dir/applications"
     mkdir -p "$apps_dir"
