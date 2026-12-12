@@ -33,6 +33,8 @@
   let cachePicks = []
   let selectingCaches = false
   let removalItems = []
+  let removalSnapshot = []
+  let removalPicks = []
   let notice = ''
   let removalOpen = false
   let removalBusy = false
@@ -265,25 +267,33 @@
   }
 
   async function requestRemoval() {
-    if (expandedId && detail) {
-      if (!tickedRows.length) return
-      removalItems = tickedRows.map((row) => ({ path: row.Path, size: rowSize(row) }))
-    } else {
-      if (!cachePicks.length) return
-      removalItems = cachePicks.map((pick) => ({ path: pick.path, size: displaySize(pick.size) }))
+    const rows = expandedId && detail ? tickedRows : []
+    const picks = rows.length ? [] : cachePicks
+    if (!rows.length && !picks.length) {
+      removalError = 'nothing is ticked, tick a row first'
+      return
     }
+    removalSnapshot = rows.map((row) => ({ ...row }))
+    removalPicks = picks.map((pick) => pick.path)
+    removalItems = rows.length
+      ? rows.map((row) => ({ path: row.Path, size: rowSize(row) }))
+      : picks.map((pick) => ({ path: pick.path, size: displaySize(pick.size) }))
     removalOpen = true
     removalRunning = false
     removalError = ''
   }
 
   async function confirmRemoval() {
-    if (!tickedRows.length || removalRunning) return
+    if (removalRunning) return
+    const rows = removalSnapshot
+    const packages = [...new Set(rows.filter((row) => row.Kind === 'pacman' || row.Kind === 'flatpak').map((row) => row.Package))]
+    const files = rows.length ? rows.filter((row) => row.Kind === 'file').map((row) => row.Path) : removalPicks
+    if (!packages.length && !files.length) {
+      removalError = 'nothing is ticked, close and tick a row'
+      return
+    }
     removalRunning = true
     removalError = ''
-    const rows = expandedId && detail ? tickedRows : []
-    const packages = [...new Set(rows.filter((row) => row.Kind === 'pacman' || row.Kind === 'flatpak').map((row) => row.Package))]
-    const files = rows.length ? rows.filter((row) => row.Kind === 'file').map((row) => row.Path) : cachePicks.map((pick) => pick.path)
     try {
       if (packages.length) {
         const preview = await service.PreviewPackageRemoval(packages)
@@ -296,6 +306,8 @@
       await service.ForgetApp(expandedId)
       detailsById.delete(expandedId)
       removalOpen = false
+      removalSnapshot = []
+      removalPicks = []
       await load()
       if (expandedId) {
         detail = await service.AppDetails(expandedId)
